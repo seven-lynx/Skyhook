@@ -198,6 +198,11 @@ test/                   # smoke tests (node --test)
 
 ## Status
 
+![progress](docs/badges/progress.svg)
+
+The count is rendered from `docs/platforms.json` and folded from the plan's segment pages; CI refuses a stale image.
+
+
 **v0.6.1** — two fixes on top of 0.6.0. `upload --dry-run` now writes nothing: it gated only the
 staged-URL insert, so a "dry" run pushed the whole local tag, attribute and quality backlog into
 storage and marked it synced. And a model Ollama lists as `name:latest` resolves when the config

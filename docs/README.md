@@ -15,6 +15,7 @@ whole directory.
 | I want to… | Read | Status |
 |---|---|---|
 | Install it, point it at a database, schedule it | [`quickstart.md`](quickstart.md) | guide |
+| Understand the whole tool end to end | [`user-guide.md`](user-guide.md) | guide |
 | Write my own `seeders/seed-*.js` | [`authoring-seeders.md`](authoring-seeders.md) | guide |
 | Choose a storage adapter, or map my table's columns | [`storage.md`](storage.md) | **contract** |
 | Understand the LLM tagging stage and its prompts | [`tagging.md`](tagging.md) | reference |

@@ -159,6 +159,7 @@ Run `node bin/skyhook.js help <command>` for a command's flags.
 ## Documentation
 
 - [Documentation index](docs/README.md) — every doc, with the status that says who it binds
+- [User guide](docs/user-guide.md) — the whole tool: commands, configuration, workflows, troubleshooting
 - [Quickstart](docs/quickstart.md) — install, connect a database, schedule
 - [Authoring seeders](docs/authoring-seeders.md) — write your own `seed-*.js`
 - [Storage](docs/storage.md) — storage adapters + `schema.json` mapping

@@ -20,6 +20,25 @@ systemd — and `skyhook` on the command line keeps working exactly as before if
 3. The installer is per-user by default, so it needs no administrator rights and uninstalls from
    *Settings → Apps*.
 
+### Unattended install
+
+The installer is an NSIS bundle built for the current user and installs to `%LOCALAPPDATA%\Skyhook`
+by default. Its command-line flags are the ones the generated script reads:
+
+| Flag | What it does |
+|---|---|
+| `/S` | silent - no pages or prompts |
+| `/P` | passive - a progress bar with no pages |
+| `/NS` | no shortcuts |
+
+```powershell
+.\Skyhook_0.6.1_x64-setup.exe /S
+& "$env:LOCALAPPDATA\Skyhook\uninstall.exe" /S
+```
+
+The uninstaller leaves `%APPDATA%\com.sevenlynx.skyhook` alone; remove that directory yourself
+to start over.
+
 The app is Windows 10/11 x64 only. Everywhere else, `skyhook serve` plus a browser — or
 `skyhook app` for a browser app-mode window with no extra dependency — is the same dashboard.
 

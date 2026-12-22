@@ -19,6 +19,7 @@ import { CATEGORY, SUBCATEGORY, SUBCATEGORY_BY_CATEGORY } from "../core/seed.js"
 import { logCrash } from "../adapters/log/run-log.js";
 import { getConfig, nodeId } from "../config.js";
 import { ensureFlareSolverr, stopFlareSolverr } from "../core/cloudflare.js";
+import { createFetchGate } from "../core/policy.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 /**
@@ -820,6 +821,14 @@ export function listCategories() {
 export async function fetchSiteMeta(url) {
   const target = String(url || "").trim();
   if (!/^https?:\/\//i.test(target)) throw new Error("URL must start with http:// or https://");
+  const gate = createFetchGate({ cfg: getConfig() });
+  const verdict = await gate(target);
+  if (!verdict.allowed) {
+    return {
+      title: null, description: null, siteName: null,
+      blocked: verdict.reason, tos_restricted: verdict.tos_restricted,
+    };
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {

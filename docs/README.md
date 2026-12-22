@@ -27,6 +27,7 @@ whole directory.
 | Fix a run that stopped, stalled, or was rejected | [`troubleshooting.md`](troubleshooting.md) | runbook |
 | See the mark, wordmark, palette and social preview | [`branding/README.md`](branding/README.md) | reference |
 | Read the privacy and data-flow statement | [`PRIVACY.md`](PRIVACY.md) | reference |
+| Understand fetch guards, terms flags and store limits | [`policy.md`](policy.md) | reference |
 | Understand the pipeline end to end | [`../README.md`](../README.md) | overview |
 
 ## The status field

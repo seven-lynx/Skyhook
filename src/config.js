@@ -19,6 +19,21 @@ dotenvConfig({ path: resolve(__dirname, "../.env"), quiet: true }); // package .
 const DEFAULTS = {
   name: "skyhook",
   userAgent: "Skyhook/1.0 (+https://github.com/seven-lynx/skyhook)",
+  // Fetch-time and store-time boundaries. robots.txt gates fetching (5xx or a
+  // network error means disallow all; 4xx may proceed); tosRestrictedHosts are
+  // flagged and enriched only when allowTosRestricted is true. The stored
+  // description is capped to a short private excerpt and images stay URLs.
+  fetchPolicy: {
+    respectRobots: true,
+    robotsMaxBytes: 512000,
+    tosRestrictedHosts: [
+      "linkedin.com", "facebook.com", "instagram.com", "x.com", "twitter.com",
+      "tiktok.com", "threads.net",
+    ],
+    allowTosRestricted: false,
+    excerptMaxChars: 300,
+    storeImageUrlOnly: true,
+  },
   dataDir: ".skyhook",
   seedersDir: "seeders",
   categoriesFile: "config/categories.json",

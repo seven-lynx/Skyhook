@@ -169,6 +169,7 @@ Run `node bin/skyhook.js help <command>` for a command's flags.
 - [Storage](docs/storage.md) — storage adapters + `schema.json` mapping
 - [Tagging](docs/tagging.md) — LLM tagging + fill-the-gap tasks
 - [Offline pipeline](docs/pipeline.md) — `pull` / `tag` / `upload`
+- [Fetch and storage policy](docs/policy.md) - robots, restricted hosts, store limits
 - [Multi-node](docs/multi-node.md) — PC ⇄ Pi controller/worker pair
 - [HTTP API](docs/api.md) — JSON API reference
 - [Deployment](docs/deployment.md) — systemd timer + `init` scaffold

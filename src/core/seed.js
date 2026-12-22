@@ -37,6 +37,7 @@ import { logRun } from '../adapters/log/run-log.js';
 import { createStorage } from '../adapters/storage/index.js';
 import { fetchViaFlareSolverr, resolveRedirect } from './cloudflare.js';
 import { urlKey, contentHash, simhash64, hamming64, annotateDuplicates, isExactDuplicate } from './dedupe.js';
+import { createFetchGate, isTosRestricted } from './policy.js';
 
 // ── Categories (editable) ────────────────────────────────────────────────────
 // CATEGORY / SUBCATEGORY / SUBCATEGORY_BY_CATEGORY are generated from the user's
@@ -227,12 +228,15 @@ export function normaliseUrl(raw) {
 // ── Fetch og:image from a page ────────────────────────────────────────────────
 const OG_TIMEOUT_MS = 8000;
 
-export async function fetchOgImage(url) {
+export async function fetchOgImage(url, { gate, cfg = getConfig(), fetcher = fetch } = {}) {
   try {
+    const activeGate = gate ?? createFetchGate({ cfg, fetcher });
+    const verdict = await activeGate(url);
+    if (!verdict.allowed) return null;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), OG_TIMEOUT_MS);
 
-    const res = await fetch(url, {
+    const res = await fetcher(url, {
       signal: controller.signal,
       headers: { 'User-Agent': getConfig().userAgent },
       redirect: 'follow',
@@ -264,12 +268,20 @@ export async function fetchOgImage(url) {
  * Fetch og:image AND og:description from a page.
  * Returns { image: string|null, description: string|null }
  */
-export async function fetchOgMeta(url, { bypassCloudflare = false } = {}) {
+export async function fetchOgMeta(url, { bypassCloudflare = false, gate, cfg = getConfig(), fetcher = fetch } = {}) {
   try {
+    const activeGate = gate ?? createFetchGate({ cfg, fetcher });
+    const verdict = await activeGate(url);
+    if (!verdict.allowed) {
+      return {
+        image: null, description: null, language: null, canonical: null,
+        blocked: verdict.reason, tos_restricted: verdict.tos_restricted,
+      };
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), OG_TIMEOUT_MS);
 
-    let res = await fetch(url, {
+    let res = await fetcher(url, {
       signal: controller.signal,
       headers: { 'User-Agent': getConfig().userAgent },
       redirect: 'follow',
@@ -297,7 +309,7 @@ export async function fetchOgMeta(url, { bypassCloudflare = false } = {}) {
     const metaDescMatch = html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i)
       ?? html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+name=["']description["']/i);
     const rawDesc = ogDescMatch?.[1]?.trim() ?? metaDescMatch?.[1]?.trim() ?? null;
-    const description = rawDesc ? rawDesc.slice(0, 500) : null;
+    const description = rawDesc ? rawDesc.slice(0, cfg.fetchPolicy?.excerptMaxChars ?? 300) : null;
 
     // language — from <html lang="..."> attribute; normalise BCP-47 to base code
     const langMatch = html.match(/<html[^>]+lang=["']([^"']+)["']/i);
@@ -536,7 +548,10 @@ export async function upsertUrls(rows, {
     .map((r) => {
       const raw = String(r.url ?? "").trim();
       const url_key = urlKey(raw);
-      return url_key ? { ...r, url: raw, url_key } : { ...r, url: raw, url_key: null };
+      const tos_restricted = isTosRestricted(raw);
+      return url_key
+        ? { ...r, url: raw, url_key, ...(tos_restricted ? { tos_restricted: true } : {}) }
+        : { ...r, url: raw, url_key: null };
     })
     .filter((r) => r.url_key !== null);
 
@@ -610,6 +625,8 @@ export async function upsertUrls(rows, {
   }
   if (fresh.length === 0) return { inserted: 0, skipped: knownCount };
 
+  const fetchGate = createFetchGate({ cfg: getConfig(), fetcher: fetch });
+
   // 3. Optional liveness check — concurrent HEAD requests with checkpointing
   let dead = 0;
   if (checkLive) {
@@ -642,6 +659,8 @@ export async function upsertUrls(rows, {
     }
 
     const checkUrl = async (row) => {
+      const verdict = await fetchGate(row.url);
+      if (!verdict.allowed) return row;
       try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), LIVE_TIMEOUT_MS);
@@ -708,7 +727,7 @@ export async function upsertUrls(rows, {
     let ogDone = 0;
 
     const fetchOgMetaConcurrent = async (row) => {
-      const meta = await fetchOgMeta(row.url, { bypassCloudflare });
+      const meta = await fetchOgMeta(row.url, { bypassCloudflare, gate: fetchGate, cfg: getConfig(), fetcher: fetch });
       if (!row.og_image_url) row.og_image_url = meta.image;
       if (!row.description)  row.description  = meta.description;
       if (!row.language && meta.language) row.language = meta.language;
@@ -757,6 +776,7 @@ export async function upsertUrls(rows, {
       simhash:        r.simhash ?? simhash64(`${r.title ?? ""}\n${r.description ?? ""}`),
       ...(r.duplicate_of ? { duplicate_of: r.duplicate_of, duplicate_tier: r.duplicate_tier } : {}),
       ...(r.canonical_url ? { canonical_url: r.canonical_url } : {}),
+      ...(r.tos_restricted ? { tos_restricted: true } : {}),
       title:          r.title        ?? null,
       description:    r.description  ?? null,
       og_image_url:   r.og_image_url ?? null,
@@ -829,7 +849,10 @@ export async function stageUrls(rows, {
     .map((r) => {
       const raw = String(r.url ?? "").trim();
       const key = urlKey(raw);
-      return key ? { ...r, url: raw, url_key: key } : { ...r, url: raw, url_key: null };
+      const tos_restricted = isTosRestricted(raw);
+      return key
+        ? { ...r, url: raw, url_key: key, ...(tos_restricted ? { tos_restricted: true } : {}) }
+        : { ...r, url: raw, url_key: null };
     })
     .filter((r) => r.url_key !== null);
 
@@ -861,6 +884,8 @@ export async function stageUrls(rows, {
   }
   fresh = annotated.filter((r) => !isExactDuplicate(r));
 
+  const fetchGate = createFetchGate({ cfg: getConfig(), fetcher: fetch });
+
   // 2. Liveness check (concurrent HEAD requests)
   let dead = 0;
   if (checkLive && fresh.length > 0) {
@@ -870,6 +895,8 @@ export async function stageUrls(rows, {
     for (let i = 0; i < fresh.length; i += LIVE_CONCURRENCY) {
       const batch = fresh.slice(i, i + LIVE_CONCURRENCY);
       const results = await Promise.all(batch.map(async (row) => {
+        const verdict = await fetchGate(row.url);
+        if (!verdict.allowed) return row;
         try {
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), LIVE_TIMEOUT_MS);
@@ -900,7 +927,7 @@ export async function stageUrls(rows, {
     const needsOg = fresh.filter((r) => !r.og_image_url || !r.description);
     for (let i = 0; i < needsOg.length; i += OG_CONCURRENCY) {
       await Promise.all(needsOg.slice(i, i + OG_CONCURRENCY).map(async (row) => {
-        const meta = await fetchOgMeta(row.url, { bypassCloudflare });
+        const meta = await fetchOgMeta(row.url, { bypassCloudflare, gate: fetchGate, cfg: getConfig(), fetcher: fetch });
         if (!row.og_image_url) row.og_image_url = meta.image;
         if (!row.description)  row.description  = meta.description;
         if (!row.language && meta.language) row.language = meta.language;
@@ -981,6 +1008,7 @@ export async function stageUrls(rows, {
         simhash:        r.simhash ?? null,
         ...(duplicate_of ? { duplicate_of, duplicate_tier } : {}),
         ...(r.canonical_url ? { canonical_url: r.canonical_url } : {}),
+        ...(r.tos_restricted ? { tos_restricted: true } : {}),
         title:          r.title        ?? null,
         description:    r.description  ?? null,
         og_image_url:   r.og_image_url ?? null,

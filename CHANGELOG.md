@@ -35,6 +35,9 @@ once the desktop track ships — a signed installer.
 
 ### Fixed
 
+- `README.md` and `docs/deployment.md` no longer say the SignPath Foundation application was
+  submitted; `CODE_SIGNING.md` records it as deferred since 2026-11-29, and the two pages now
+  agree that signing is not applied for yet.
 - A replaced `icon.ico` now reaches the taskbar. The window sets its icon explicitly when it is built
   instead of leaving the default to the shell, which is where a tile drawn for the previous identity
   could outlive the file it came from.

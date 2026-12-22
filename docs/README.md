@@ -25,6 +25,7 @@ whole directory.
 | Scaffold a project, or schedule it with systemd | [`deployment.md`](deployment.md) | guide |
 | Install the desktop app, and let it update itself | [`desktop.md`](desktop.md) | guide |
 | Fix a run that stopped, stalled, or was rejected | [`troubleshooting.md`](troubleshooting.md) | runbook |
+| See the mark, wordmark, palette and social preview | [`branding/README.md`](branding/README.md) | reference |
 | Understand the pipeline end to end | [`../README.md`](../README.md) | overview |
 
 ## The status field

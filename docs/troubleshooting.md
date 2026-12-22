@@ -217,3 +217,36 @@ SKYHOOK_MAX_DURATION_MS=7200000 skyhook run <seeder>    # hard stop after 2 h ei
 
 Leave them unset for the defaults — and never set either to an empty string: `Number("")` is
 `0`, which kills the child on its first quiet tick.
+
+## A backup must be restored
+
+**Symptom** — the seeder-state or offline database is corrupt, a mistake was pruned, or you are
+moving a box and want the local state back.
+
+**Cause** — `skyhook backup` writes `<dataDir>/backups/<stamp>/` with a `manifest.json` naming
+every copied file (the SQLite databases through SQLite's online backup API, plus the JSON state
+files and, with `--include-staged`, `staged/*.jsonl`). Restoring is a file copy back to the
+configured paths while Skyhook is stopped.
+
+**Steps**
+
+1. Stop the desktop app or any `skyhook` command that writes (a run, `tag`, `push`, `upload`).
+2. Pick a stamp under `<dataDir>/backups/` and read its `manifest.json` for the file list.
+3. Copy each file back over its configured path: `seeder-state.db` (`stateDb`), the offline
+   database (`pipeline.offlineDb`), the known-URLs index (`pipeline.knownUrlsDb`), `settings.json`,
+   `seeders-manifest.json` and `seeders-descriptions.json`; copy `staged/*.jsonl` into the staged
+   directory if the backup included it.
+4. Delete any `-wal` and `-shm` files beside a restored SQLite file; the backup is a single clean
+   database and a stale WAL would replay old pages.
+5. Start Skyhook again and check `skyhook list` and `skyhook storage`.
+
+The default `dataDir` is `.skyhook` beside the project, or `%APPDATA%\com.sevenlynx.skyhook` for
+the desktop app.
+
+## Where errors are reported
+
+Skyhook has no crash reporter and no telemetry: nothing is sent to the project. Errors are written
+to `.skyhook/logs/<source>.log`, the tagger's `tagger.log`, and the live log dock; the desktop app
+also records update steps in `update.status.json`. To report a bug, open an issue at
+<https://github.com/seven-lynx/skyhook/issues> with the version, the command or click, and the
+relevant log lines - never a key, token or service-role credential.

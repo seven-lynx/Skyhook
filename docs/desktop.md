@@ -13,12 +13,29 @@ systemd — and `skyhook` on the command line keeps working exactly as before if
    [releases page](https://github.com/seven-lynx/skyhook/releases).
 2. Run it. Windows says *Windows protected your PC* because the installer is not yet Authenticode
    signed: **More info** → **Run anyway**. The app still only ever runs the runtime it shipped.
-   Signing is not in place yet, so the confirmation above is expected for now. The free
-   [SignPath Foundation](https://signpath.org/) application and its current status are recorded in
-   [CODE_SIGNING.md](../CODE_SIGNING.md); once it is granted, this page carries the required line
-   *Free code signing provided by SignPath.io, certificate by SignPath Foundation.*
+   Signing is not in place yet, so the confirmation above is expected for now. The project uses
+   the free [SignPath Foundation](https://signpath.org/) code signing. Free code signing provided by SignPath.io, certificate by SignPath Foundation. The application is pending as of 2026-12-21 and its current status is recorded in [CODE_SIGNING.md](../CODE_SIGNING.md).
 3. The installer is per-user by default, so it needs no administrator rights and uninstalls from
    *Settings → Apps*.
+
+### Unattended install
+
+The installer is an NSIS bundle built for the current user and installs to `%LOCALAPPDATA%\Skyhook`
+by default. Its command-line flags are the ones the generated script reads:
+
+| Flag | What it does |
+|---|---|
+| `/S` | silent - no pages or prompts |
+| `/P` | passive - a progress bar with no pages |
+| `/NS` | no shortcuts |
+
+```powershell
+.\Skyhook_0.6.1_x64-setup.exe /S
+& "$env:LOCALAPPDATA\Skyhook\uninstall.exe" /S
+```
+
+The uninstaller leaves `%APPDATA%\com.sevenlynx.skyhook` alone; remove that directory yourself
+to start over.
 
 The app is Windows 10/11 x64 only. Everywhere else, `skyhook serve` plus a browser — or
 `skyhook app` for a browser app-mode window with no extra dependency — is the same dashboard.
@@ -169,6 +186,17 @@ after the window is up, so a download never delays the dashboard.
   the error the channel gave. The version it found comes with two buttons — *Update now* downloads,
   verifies and restarts on it, *Later* closes the window and leaves `available` in the record — so
   asking installs nothing by itself. *Open data folder* opens the directory holding the record.
+
+## Rollback and withdraw
+
+- **Roll back an installed copy.** Download the previous release's installer from the Releases
+  page and run it. The NSIS bundle allows downgrades, and `%APPDATA%\com.sevenlynx.skyhook` is
+  untouched, so staged results, logs and config survive. After a downgrade the launch check offers
+  the newer release again unless *Check for updates automatically* is off.
+- **Withdraw a bad release.** Mark the GitHub Release as a pre-release (or delete it).
+  `releases/latest/download/latest.json` resolves to the newest non-prerelease release, so
+  installed copies stop seeing the withdrawn build; then publish a fixed tag. A copy that already
+  installed the bad build is rolled back with the previous release's installer.
 
 Uninstalling does not delete `%APPDATA%\com.sevenlynx.skyhook`: staged results, logs and your
 config survive a reinstall. Delete that directory to start over.

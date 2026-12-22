@@ -25,6 +25,8 @@ whole directory.
 | Scaffold a project, or schedule it with systemd | [`deployment.md`](deployment.md) | guide |
 | Install the desktop app, and let it update itself | [`desktop.md`](desktop.md) | guide |
 | Fix a run that stopped, stalled, or was rejected | [`troubleshooting.md`](troubleshooting.md) | runbook |
+| See the mark, wordmark, palette and social preview | [`branding/README.md`](branding/README.md) | reference |
+| Read the privacy and data-flow statement | [`PRIVACY.md`](PRIVACY.md) | reference |
 | Understand the pipeline end to end | [`../README.md`](../README.md) | overview |
 
 ## The status field
@@ -66,7 +68,8 @@ same commit, or neither does; `check_plans.py` rule `W15` warns while they disag
 |---|---|
 | `README.md` | what the project is, the command table, the feature list, the Status paragraph |
 | `CHANGELOG.md` | release history, newest first — the README Status paragraph is rewritten from it each release |
-| `CODE_SIGNING.md` | which artifact is Authenticode-signed, how CI signs it, who approves — the policy the signing programme's review reads |
+| `CODE_SIGNING.md` | which artifact is Authenticode-signed, how CI signs it, who approves - the policy the signing programme's review reads |
+| `SECURITY.md` | the private vulnerability reporting route and supported versions |
 | `.env.example` | the credentials and proxy overrides `.env` may set, with empty values; `src/config.js` reads them. Engine timeouts: [troubleshooting.md](troubleshooting.md#a-seeder-run-is-killed-after-half-an-hour-or-never-stops) |
 | `src/config.js` | `DEFAULTS` — the defaults every install starts from |
 | `config/categories.json` | the taxonomy: 8 pillars, 98 subcategories |

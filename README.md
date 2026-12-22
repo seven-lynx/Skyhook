@@ -1,5 +1,7 @@
 # Skyhook
 
+<p align="center"><img src="docs/skyhook-logo-512.png" width="128" alt="Skyhook logo"></p>
+
 **Self-hosted content seeder** — discover URLs from across the web, enrich them,
 optionally tag them with a local or remote LLM, and push them into *your own*
 database.
@@ -169,7 +171,8 @@ Run `node bin/skyhook.js help <command>` for a command's flags.
 - [Multi-node](docs/multi-node.md) — PC ⇄ Pi controller/worker pair
 - [HTTP API](docs/api.md) — JSON API reference
 - [Deployment](docs/deployment.md) — systemd timer + `init` scaffold
-- [Desktop app](docs/desktop.md) — install, data location, tray, updates
+- [Desktop app](docs/desktop.md) - install, data location, tray, updates
+- [Brand assets](docs/branding/README.md) - mark, wordmark, palette and social preview
 
 ## Project layout
 
@@ -273,6 +276,22 @@ short-circuits, how a storage adapter maps columns - with links back
 to the files.
 
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/seven-lynx/skyhook)
+
+## Support
+
+Questions, bugs and feature requests go to the
+[issue tracker](https://github.com/seven-lynx/skyhook/issues). Include your Skyhook version, the
+command or click, and the relevant log from `.skyhook/logs/`; never paste a key, token or
+service-role credential. There is no crash reporter and no telemetry - the data-flow statement is
+[docs/PRIVACY.md](docs/PRIVACY.md).
+
+## Project policies
+
+- [Privacy](docs/PRIVACY.md) - self-hosted, no telemetry, where your data lives
+- [Security](SECURITY.md) - private vulnerability reporting route
+- [Code signing](CODE_SIGNING.md) - what is signed and the SignPath Foundation application
+- [Contributing](CONTRIBUTING.md) - development workflow and tests
+- [Code of conduct](CODE_OF_CONDUCT.md) - how we work together
 
 ## License
 

@@ -11,6 +11,9 @@ import { existsSync, readdirSync, readFileSync, mkdirSync, renameSync } from "fs
 import { join, dirname, resolve } from "path";
 import { randomUUID } from "crypto";
 import { enumTable, mapRow, mergeStats } from "../adapters/tagging/enums.js";
+import {
+  ensureDedupeSchema, prepareDedupeUpsert, runDedupeUpsert, dedupeFields,
+} from "./dedupe.js";
 
 async function sbClient(config) {
   const { createClient } = await import("@supabase/supabase-js");
@@ -47,8 +50,10 @@ async function syncKnownUrls(sb, config) {
   db.pragma("journal_mode = WAL");
   db.exec("CREATE TABLE IF NOT EXISTS known_urls (url TEXT PRIMARY KEY)");
   db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)");
+  ensureDedupeSchema(db);
   const setMeta = (k, v) => db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(k, v);
   const insertStmt = db.prepare("INSERT OR IGNORE INTO known_urls (url) VALUES (?)");
+  const dedupeStmt = prepareDedupeUpsert(db);
 
   // Full re-scan by primary key (id), idempotent via INSERT OR IGNORE. We re-scan
   // the whole table every time because urls.id is a random UUID (not time-ordered),
@@ -64,7 +69,14 @@ async function syncKnownUrls(sb, config) {
     if (error) throw error;
     if (!data || data.length === 0) break;
 
-    db.transaction((rows) => { for (const r of rows) inserted += insertStmt.run(r.url).changes; })(data);
+    db.transaction((rows) => {
+      const now = new Date().toISOString();
+      for (const r of rows) {
+        inserted += insertStmt.run(r.url).changes;
+        const fields = dedupeFields({ url: r.url });
+        runDedupeUpsert(dedupeStmt, { url: r.url }, fields, now);
+      }
+    })(data);
     scanned += data.length;
     lastId = data[data.length - 1].id;
     process.stdout.write(`\r  indexed ${scanned.toLocaleString()} (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
@@ -140,8 +152,12 @@ function importStaged(db, config, knownDb) {
   db.exec("CREATE INDEX IF NOT EXISTS idx_urls_url ON urls(url)");
   try { db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_urls_url_uniq ON urls(url)"); } catch { /* legacy duplicate rows - in-memory + known/roam checks still guard */ }
 
+  ensureDedupeSchema(knownDb);
   const knownHas = knownDb.prepare("SELECT 1 FROM known_urls WHERE url = ?");
   const knownAdd = knownDb.prepare("INSERT OR IGNORE INTO known_urls (url) VALUES (?)");
+  const knownKeyHas = knownDb.prepare("SELECT 1 FROM url_dedupe WHERE url_key = ?");
+  const knownHashHas = knownDb.prepare("SELECT 1 FROM url_dedupe WHERE content_hash = ?");
+  const dedupeStmt = prepareDedupeUpsert(knownDb);
   const roamHas = db.prepare("SELECT 1 FROM urls WHERE url = ?");
 
   const FIELD_TO_COL = {
@@ -156,6 +172,8 @@ function importStaged(db, config, knownDb) {
   const consumedDir = join(dir, "consumed");
   let imported = 0, skipped = 0, total = 0;
   const seen = new Set(); // URLs inserted this run (in-memory dedup within the import)
+  const seenKeys = new Set();
+  const seenHashes = new Set();
 
   for (const file of files) {
     const path = join(dir, file);
@@ -168,9 +186,19 @@ function importStaged(db, config, knownDb) {
       for (const r of rows) {
         if (!r.url) continue;
         total++;
-        if (seen.has(r.url)) { skipped++; continue; }
-        if (knownHas.get(r.url)) { skipped++; continue; }
-        if (roamHas.get(r.url)) { skipped++; knownAdd.run(r.url); continue; }
+        const fields = dedupeFields(r);
+        const key = fields.url_key ?? r.url_key ?? null;
+        const hash = fields.content_hash ?? r.content_hash ?? null;
+        const sim = fields.simhash ?? r.simhash ?? null;
+        if (!key) { skipped++; continue; }
+        if (seen.has(r.url) || seenKeys.has(key) || (hash && seenHashes.has(hash))) { skipped++; continue; }
+        if (knownHas.get(r.url) || knownKeyHas.get(key) || (hash && knownHashHas.get(hash))) { skipped++; continue; }
+        if (roamHas.get(r.url)) {
+          skipped++;
+          knownAdd.run(r.url);
+          runDedupeUpsert(dedupeStmt, { url: r.url }, { url_key: key, content_hash: hash, simhash: sim });
+          continue;
+        }
         const vals = insertCols.map((col) => {
           switch (col) {
             case "id": return randomUUID();
@@ -192,7 +220,14 @@ function importStaged(db, config, knownDb) {
         });
         insertStmt.run(...vals);
         seen.add(r.url);
+        seenKeys.add(key);
+        if (hash) seenHashes.add(hash);
         knownAdd.run(r.url);
+        runDedupeUpsert(dedupeStmt, {
+          url: r.url,
+          duplicate_of: r.duplicate_of ?? null,
+          duplicate_tier: r.duplicate_tier ?? null,
+        }, { url_key: key, content_hash: hash, simhash: sim });
         imported++;
       }
     })();

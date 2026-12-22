@@ -123,10 +123,10 @@ on a tag only, never on a pull request.
 
 The installer is **unsigned**: Authenticode is the one part of a desktop release that
 cannot be code, so Windows will call it an unrecognised app — *More info* → *Run anyway*
-— until it is wired up. The route is not a purchased certificate: the project has applied
+— until it is wired up. The route is not a purchased certificate: the project would apply
 to **SignPath Foundation**, which signs open-source installers free of charge, keeps the
 key in its own HSM and puts its own name on the publisher field — no certificate is bought.
-Once that is granted, the signing step is a `windows-latest` job uploading the unsigned
+The application is deferred (see `CODE_SIGNING.md`). Once that is granted, the signing step is a `windows-latest` job uploading the unsigned
 installer with `actions/upload-artifact` and submitting it through
 `signpath/github-action-submit-signing-request`, and **the order against the updater's
 minisign signature is load-bearing**: `tauri build` writes the `.sig` the updater reads,

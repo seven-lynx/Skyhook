@@ -1,45 +1,38 @@
 # Code signing policy
 
-Status: **not applied for** — the owner deferred the [SignPath Foundation](https://signpath.org/)
-application on 2026-11-29, so nothing is under review. Releases are published unsigned and Windows
-asks the user to confirm once (*More info* → *Run anyway*); [docs/desktop.md](docs/desktop.md) says
-so at the download link. When the application is sent and later granted, this file and that page
-carry the line the programme requires: *Free code signing provided by SignPath.io, certificate by
-SignPath Foundation.*
+Status: **no code signing** — every [SignPath Foundation](https://signpath.org/) application for
+Skyhook was rejected on 2026-12-22, and Skyhook proceeds without Authenticode code signing. Windows
+releases are published unsigned and may show *Windows protected your PC*; choose *More info* →
+*Run anyway*. [docs/desktop.md](docs/desktop.md) says so at the download link. No SignPath
+certificate or signing job will be used.
 
 ## What is signed
 
-One artifact, and only one: `Skyhook_<version>_x64-setup.exe`, the Windows x64 NSIS installer
-produced by `tauri build`, published on
-[GitHub Releases](https://github.com/seven-lynx/skyhook/releases).
+Nothing. There is no Authenticode certificate and no code-signing step. The one desktop artifact,
+`Skyhook_<version>_x64-setup.exe` — the Windows x64 NSIS installer produced by `tauri build` and
+published on [GitHub Releases](https://github.com/seven-lynx/skyhook/releases) — is unsigned.
 
 Nothing else in the repository produces a binary. The CLI (`bin/skyhook.js`) and the web console
 (`src/gui/`) run from source under `npm`; the `node.exe` the installer bundles is an unmodified
 upstream Node release fetched from nodejs.org against a pinned sha256 in `desktop/sidecar.json`, and
-it is **not** submitted for signing — the upstream project signs its own runtime.
+is not signed by this project.
 
-## How it is built and signed
+## How it is built
 
 - **Official source of truth:** <https://github.com/seven-lynx/skyhook> (MIT, no dual licensing, no
   proprietary components).
-- **Only CI builds are signed.** The `desktop` job in `.github/workflows/ci.yml` runs on
+- **Only CI builds are released.** The `desktop` job in `.github/workflows/ci.yml` runs on
   `windows-latest`, on a pushed `v*` tag or a manual `workflow_dispatch`, and executes
   `npm run desktop:dist` — fetch the pinned runtime, `tauri build`, stage the app, write the release
-  artifacts. A build from a maintainer's machine is never submitted.
-- **Only GitHub-hosted runners.** Origin verification requires every job leading to a signing
-  request to run on a GitHub-hosted agent.
-- **The signing step, once the application is granted,** uploads the unsigned installer with
-  `actions/upload-artifact` and submits it from the same workflow run through
-  `signpath/github-action-submit-signing-request`, so SignPath can verify the binary came from this
-  repository's CI. No such step exists yet: `.github/workflows/ci.yml` builds and publishes the
-  unsigned installer; this bullet describes the step the application adds.
-- **Ordering against the updater:** the app updates itself in place, and the updater validates a
-  minisign signature over the installer's bytes. Authenticode is therefore applied **first** and the
-  minisign signature taken from the signed file afterwards — signing in the other order invalidates
-  the updater's `.sig` for every installed copy. Timestamps are always included, so a signature does
-  not expire with its certificate.
-- **The private key is held by SignPath** in its HSM. This project stores no signing key and cannot
-  export one.
+  artifacts. It publishes the installer unsigned; no signing step exists.
+- **No SignPath job.** The workflow does not submit the installer to SignPath or any code-signing
+  service, and no SignPath certificate or signing key is held for this project.
+- **Updater signature is separate.** The app updates itself in place, and the updater validates a
+  minisign signature over the installer's bytes written by `tauri build` from the project's updater
+  keypair. That signature authenticates updates; it is not Authenticode signing and does not make
+  Windows trust the installer.
+- **No Authenticode ordering step.** With no Authenticode signing, there is no signing order
+  against the updater's minisign signature and no certificate timestamp to maintain.
 
 ## Who approves
 
@@ -51,7 +44,7 @@ it is **not** submitted for signing — the upstream project signs its own runti
 
 ## Reporting a problem
 
-If you believe a file signed for this project does not correspond to this repository's source, open
-an issue at <https://github.com/seven-lynx/skyhook/issues> and report it to SignPath at
-support@signpath.io. Anything signed under this policy is built from the commit named in the
-Release's notes and the run that produced it is public in the repository's Actions tab.
+If you believe a release artifact does not correspond to this repository's source, open an issue at
+<https://github.com/seven-lynx/skyhook/issues>. Releases are built by the `desktop` job in CI from
+the commit named in the Release's notes, and the run that produced it is public in the repository's
+Actions tab. Because the installer is unsigned, Authenticode verification does not apply.

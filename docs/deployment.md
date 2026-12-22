@@ -122,22 +122,14 @@ start without it. The `desktop` job in `.github/workflows/ci.yml` runs the same 
 on a tag only, never on a pull request.
 
 The installer is **unsigned**: Authenticode is the one part of a desktop release that
-cannot be code, so Windows will call it an unrecognised app — *More info* → *Run anyway*
-— until it is wired up. The route is not a purchased certificate: the project would apply
-to **SignPath Foundation**, which signs open-source installers free of charge, keeps the
-key in its own HSM and puts its own name on the publisher field — no certificate is bought.
-The application is deferred (see `CODE_SIGNING.md`). Once that is granted, the signing step is a `windows-latest` job uploading the unsigned
-installer with `actions/upload-artifact` and submitting it through
-`signpath/github-action-submit-signing-request`, and **the order against the updater's
-minisign signature is load-bearing**: `tauri build` writes the `.sig` the updater reads,
-so Authenticode has to be applied first and the minisign signature taken from the signed
-file afterwards. Sign the other way round and `plugins.updater.requireSignedVersion`
-rejects the update on every installed copy. Whatever the route, the timestamp
-(`/tr … /td sha256`, or the action's equivalent) is not optional: an untimestamped
-signature stops verifying when its certificate expires. What a reader of this file needs
-is the consequence — *More info* → *Run anyway*, and the app runs only the runtime it
-shipped, never the `node` on `PATH`, which is what `desktop/sidecar.json` and
-`test/desktop-guard.test.mjs` exist to keep true.
+cannot be code, and Skyhook has no code-signing certificate. Every
+[SignPath Foundation](https://signpath.org/) application was rejected on 2026-12-22, so
+Skyhook proceeds without code signing and no SignPath certificate or signing job is used
+(see `CODE_SIGNING.md`). Windows will call the installer an unrecognised app — *More info* →
+*Run anyway* — and the app runs only the runtime it shipped, never the `node` on `PATH`,
+which is what `desktop/sidecar.json` and `test/desktop-guard.test.mjs` exist to keep true.
+The updater's minisign signature is separate: it authenticates updates and does not make
+Windows trust the installer.
 
 What an installed build ships is pinned in `desktop/sidecar.json`: the `node.exe`
 24.x release that becomes the sidecar, its artifact and its checksum.

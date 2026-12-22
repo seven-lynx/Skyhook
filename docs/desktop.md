@@ -11,10 +11,11 @@ systemd — and `skyhook` on the command line keeps working exactly as before if
 
 1. Download `Skyhook_<version>_x64-setup.exe` from the
    [releases page](https://github.com/seven-lynx/skyhook/releases).
-2. Run it. Windows says *Windows protected your PC* because the installer is not yet Authenticode
-   signed: **More info** → **Run anyway**. The app still only ever runs the runtime it shipped.
-   Signing is not in place yet, so the confirmation above is expected for now. The project uses
-   the free [SignPath Foundation](https://signpath.org/) code signing. Free code signing provided by SignPath.io, certificate by SignPath Foundation. The application is pending as of 2026-12-21 and its current status is recorded in [CODE_SIGNING.md](../CODE_SIGNING.md).
+2. Run it. Windows may show *Windows protected your PC* because the installer is not Authenticode
+   signed: choose **More info** → **Run anyway**. The app still only ever runs the runtime it shipped.
+   All [SignPath Foundation](https://signpath.org/) applications were rejected on 2026-12-22, so
+   Skyhook proceeds without code signing; Windows releases are unsigned and no SignPath certificate
+   or signing job is used. See [CODE_SIGNING.md](../CODE_SIGNING.md).
 3. The installer is per-user by default, so it needs no administrator rights and uninstalls from
    *Settings → Apps*.
 

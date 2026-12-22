@@ -43,10 +43,11 @@ discover ──▶ enrich ──▶ stage ──▶ curate ──▶ tag ──�
 - **Cloudflare bypass** — optional FlareSolverr integration for bot-protected
   sites, launched on demand and torn down after each run.
 - **Desktop app** — optional: a Tauri window around the same server, with a bundled
-  Node runtime, a tray menu, the scheduler while it runs, and signed in-place
-  updates. Authenticode signing is **not applied for yet** — the free route is the
-  [SignPath Foundation](https://signpath.org/) and the application is deferred (see
-  [CODE_SIGNING.md](CODE_SIGNING.md)) — so Windows asks you to
+  Node runtime, a tray menu, the scheduler while it runs, and minisign-signed in-place
+  updates. Windows releases are **unsigned**: all
+  [SignPath Foundation](https://signpath.org/) applications were rejected on 2026-12-22,
+  and Skyhook proceeds without Authenticode code signing (see
+  [CODE_SIGNING.md](CODE_SIGNING.md)) — so Windows may ask you to
   confirm once (*More info* → *Run anyway*). Everything above works without it. See
   [desktop.md](docs/desktop.md).
 
@@ -289,7 +290,7 @@ service-role credential. There is no crash reporter and no telemetry - the data-
 
 - [Privacy](docs/PRIVACY.md) - self-hosted, no telemetry, where your data lives
 - [Security](SECURITY.md) - private vulnerability reporting route
-- [Code signing](CODE_SIGNING.md) - what is signed and the SignPath Foundation application
+- [Code signing](CODE_SIGNING.md) - why Windows releases are unsigned and what Windows shows
 - [Contributing](CONTRIBUTING.md) - development workflow and tests
 - [Code of conduct](CODE_OF_CONDUCT.md) - how we work together
 

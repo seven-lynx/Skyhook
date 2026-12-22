@@ -189,5 +189,16 @@ after the window is up, so a download never delays the dashboard.
   verifies and restarts on it, *Later* closes the window and leaves `available` in the record — so
   asking installs nothing by itself. *Open data folder* opens the directory holding the record.
 
+## Rollback and withdraw
+
+- **Roll back an installed copy.** Download the previous release's installer from the Releases
+  page and run it. The NSIS bundle allows downgrades, and `%APPDATA%\com.sevenlynx.skyhook` is
+  untouched, so staged results, logs and config survive. After a downgrade the launch check offers
+  the newer release again unless *Check for updates automatically* is off.
+- **Withdraw a bad release.** Mark the GitHub Release as a pre-release (or delete it).
+  `releases/latest/download/latest.json` resolves to the newest non-prerelease release, so
+  installed copies stop seeing the withdrawn build; then publish a fixed tag. A copy that already
+  installed the bad build is rolled back with the previous release's installer.
+
 Uninstalling does not delete `%APPDATA%\com.sevenlynx.skyhook`: staged results, logs and your
 config survive a reinstall. Delete that directory to start over.

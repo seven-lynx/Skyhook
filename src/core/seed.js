@@ -36,6 +36,8 @@ import { loadCategories, findSubcategory } from '../adapters/categories/index.js
 import { logRun } from '../adapters/log/run-log.js';
 import { createStorage } from '../adapters/storage/index.js';
 import { fetchViaFlareSolverr, resolveRedirect } from './cloudflare.js';
+import { urlKey, contentHash, simhash64, hamming64, annotateDuplicates, isExactDuplicate } from './dedupe.js';
+import { createFetchGate, isTosRestricted } from './policy.js';
 
 // ── Categories (editable) ────────────────────────────────────────────────────
 // CATEGORY / SUBCATEGORY / SUBCATEGORY_BY_CATEGORY are generated from the user's
@@ -226,12 +228,15 @@ export function normaliseUrl(raw) {
 // ── Fetch og:image from a page ────────────────────────────────────────────────
 const OG_TIMEOUT_MS = 8000;
 
-export async function fetchOgImage(url) {
+export async function fetchOgImage(url, { gate, cfg = getConfig(), fetcher = fetch } = {}) {
   try {
+    const activeGate = gate ?? createFetchGate({ cfg, fetcher });
+    const verdict = await activeGate(url);
+    if (!verdict.allowed) return null;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), OG_TIMEOUT_MS);
 
-    const res = await fetch(url, {
+    const res = await fetcher(url, {
       signal: controller.signal,
       headers: { 'User-Agent': getConfig().userAgent },
       redirect: 'follow',
@@ -263,12 +268,20 @@ export async function fetchOgImage(url) {
  * Fetch og:image AND og:description from a page.
  * Returns { image: string|null, description: string|null }
  */
-export async function fetchOgMeta(url, { bypassCloudflare = false } = {}) {
+export async function fetchOgMeta(url, { bypassCloudflare = false, gate, cfg = getConfig(), fetcher = fetch } = {}) {
   try {
+    const activeGate = gate ?? createFetchGate({ cfg, fetcher });
+    const verdict = await activeGate(url);
+    if (!verdict.allowed) {
+      return {
+        image: null, description: null, language: null, canonical: null,
+        blocked: verdict.reason, tos_restricted: verdict.tos_restricted,
+      };
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), OG_TIMEOUT_MS);
 
-    let res = await fetch(url, {
+    let res = await fetcher(url, {
       signal: controller.signal,
       headers: { 'User-Agent': getConfig().userAgent },
       redirect: 'follow',
@@ -296,7 +309,7 @@ export async function fetchOgMeta(url, { bypassCloudflare = false } = {}) {
     const metaDescMatch = html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i)
       ?? html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+name=["']description["']/i);
     const rawDesc = ogDescMatch?.[1]?.trim() ?? metaDescMatch?.[1]?.trim() ?? null;
-    const description = rawDesc ? rawDesc.slice(0, 500) : null;
+    const description = rawDesc ? rawDesc.slice(0, cfg.fetchPolicy?.excerptMaxChars ?? 300) : null;
 
     // language — from <html lang="..."> attribute; normalise BCP-47 to base code
     const langMatch = html.match(/<html[^>]+lang=["']([^"']+)["']/i);
@@ -441,36 +454,67 @@ export function resolveStageOnly(argv = process.argv, env = process.env) {
  * fabricated count — and `better-sqlite3` comes in through a dynamic import, so a build without the
  * binding degrades to that same line rather than failing the seed.
  */
-async function knownUrls(urls, storage) {
+async function knownUrls(rows, storage) {
   if (typeof storage.findExisting === "function" && storage.reportsExisting !== false) {
-    const found = await storage.findExisting(urls);
-    return { present: new Set(found), source: "adapter" };
+    const found = await storage.findExisting(rows.map((r) => r.url));
+    const present = new Set(found);
+    return { isKnown: (row) => present.has(row.url), source: "adapter" };
   }
 
   // The same default `syncKnownUrls` writes to, so an install that never set `pipeline.knownUrlsDb`
   // is found rather than silently skipped.
   const cfg = getConfig();
   const path = cfg.pipeline?.knownUrlsDb || join(cfg.dataDir || ".skyhook", "known-urls.db");
-  if (!existsSync(path)) return { present: new Set(), source: null };
+  if (!existsSync(path)) return { isKnown: () => false, source: null };
 
   try {
     const { default: Database } = await import("better-sqlite3");
     const db = new Database(path, { readonly: true, fileMustExist: true });
     try {
-      const present = new Set();
-      // Batched for the same reason the PostgREST call is: a seeder can hand over thousands of URLs.
-      for (let i = 0; i < urls.length; i += 500) {
-        const chunk = urls.slice(i, i + 500);
+      const direct = new Set();
+      const keys = new Set();
+      const hashes = new Set();
+      // The fetch URL is compared as given, plus the local policy spelling for
+      // indexes built before the compare key existed. Batched for the same reason
+      // the PostgREST call is: a seeder can hand over thousands of URLs.
+      const candidates = [...new Set(rows.flatMap((r) => [r.url, normaliseUrl(r.url)]).filter(Boolean))];
+      for (let i = 0; i < candidates.length; i += 500) {
+        const chunk = candidates.slice(i, i + 500);
         const marks = chunk.map(() => "?").join(",");
-        const rows = db.prepare(`SELECT url FROM known_urls WHERE url IN (${marks})`).all(...chunk);
-        for (const r of rows) present.add(r.url);
+        for (const r of db.prepare(`SELECT url FROM known_urls WHERE url IN (${marks})`).all(...chunk)) {
+          direct.add(r.url);
+        }
       }
-      return { present, source: "index" };
+      const hasDedupe = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'url_dedupe'").get();
+      if (hasDedupe) {
+        const keyList = [...new Set(rows.map((r) => r.url_key).filter(Boolean))];
+        for (let i = 0; i < keyList.length; i += 500) {
+          const chunk = keyList.slice(i, i + 500);
+          const marks = chunk.map(() => "?").join(",");
+          for (const r of db.prepare(`SELECT url_key FROM url_dedupe WHERE url_key IN (${marks})`).all(...chunk)) {
+            keys.add(r.url_key);
+          }
+        }
+        const hashList = [...new Set(rows.map((r) => r.content_hash).filter(Boolean))];
+        for (let i = 0; i < hashList.length; i += 500) {
+          const chunk = hashList.slice(i, i + 500);
+          const marks = chunk.map(() => "?").join(",");
+          for (const r of db.prepare(`SELECT content_hash FROM url_dedupe WHERE content_hash IN (${marks})`).all(...chunk)) {
+            hashes.add(r.content_hash);
+          }
+        }
+      }
+      return {
+        isKnown: (row) => direct.has(row.url) || direct.has(normaliseUrl(row.url))
+          || (Boolean(row.url_key) && keys.has(row.url_key))
+          || (Boolean(row.content_hash) && hashes.has(row.content_hash)),
+        source: "index",
+      };
     } finally {
       db.close();
     }
   } catch {
-    return { present: new Set(), source: null };
+    return { isKnown: () => false, source: null };
   }
 }
 
@@ -499,10 +543,17 @@ export async function upsertUrls(rows, {
 
   const storage = await createStorage(getConfig());
 
-  // 1. Normalise URLs and drop anything unparseable
+  // 1. Keep the fetch URL as given; derive the compare key apart and drop unparseable URLs.
   const normalised = rows
-    .map((r) => ({ ...r, url: normaliseUrl(r.url) }))
-    .filter((r) => r.url !== null);
+    .map((r) => {
+      const raw = String(r.url ?? "").trim();
+      const url_key = urlKey(raw);
+      const tos_restricted = isTosRestricted(raw);
+      return url_key
+        ? { ...r, url: raw, url_key, ...(tos_restricted ? { tos_restricted: true } : {}) }
+        : { ...r, url: raw, url_key: null };
+    })
+    .filter((r) => r.url_key !== null);
 
   if (normalised.length < rows.length) {
     log(`[seed] Dropped ${rows.length - normalised.length} unparseable URLs`);
@@ -551,24 +602,30 @@ export async function upsertUrls(rows, {
     }
   }
 
-  // 2. Check which normalised URLs this install has already seen.
-  const urls = capped.map((r) => r.url);
-  const known = await knownUrls(urls, storage);
-
-  const existingSet = known.present;
-  let fresh = capped.filter((r) => !existingSet.has(r.url));
+  // 2. Flag tiered duplicates, then ask which compare keys this install has seen.
+  const annotated = annotateDuplicates(capped);
+  const exactDuplicates = annotated.filter(isExactDuplicate);
+  const unique = annotated.filter((r) => !isExactDuplicate(r));
+  if (exactDuplicates.length) {
+    log(`[seed] Dropped ${exactDuplicates.length} exact duplicate rows (url_key/content_hash)`);
+  }
+  const known = await knownUrls(unique, storage);
+  let fresh = unique.filter((r) => !known.isKnown(r));
+  const knownCount = unique.length - fresh.length;
 
   // Three answers, three lines — the count is only ever printed for the source that measured it.
   // `stage` cannot answer, so on a default install the second and third forms are the ones seen.
   if (known.source === "adapter") {
-    log(`[seed] ${fresh.length} new / ${existingSet.size} already exist (${capped.length} total after cap)`);
+    log(`[seed] ${fresh.length} new / ${knownCount} already exist (${capped.length} total after cap)`);
   } else if (known.source === "index") {
-    log(`[seed] ${fresh.length} new / ${existingSet.size} already known (${capped.length} total after cap, known-URLs index)`);
+    log(`[seed] ${fresh.length} new / ${knownCount} already known (${capped.length} total after cap, known-URLs index)`);
   } else {
     log(`[seed] ${fresh.length} new (${capped.length} total after cap) — "${storage.provider}" cannot ` +
         `report what is already stored and there is no known-URLs index, so dedup happens in upsert()`);
   }
-  if (fresh.length === 0) return { inserted: 0, skipped: existingSet.size };
+  if (fresh.length === 0) return { inserted: 0, skipped: knownCount };
+
+  const fetchGate = createFetchGate({ cfg: getConfig(), fetcher: fetch });
 
   // 3. Optional liveness check — concurrent HEAD requests with checkpointing
   let dead = 0;
@@ -602,6 +659,8 @@ export async function upsertUrls(rows, {
     }
 
     const checkUrl = async (row) => {
+      const verdict = await fetchGate(row.url);
+      if (!verdict.allowed) return row;
       try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), LIVE_TIMEOUT_MS);
@@ -653,7 +712,7 @@ export async function upsertUrls(rows, {
 
     log(`[seed] Liveness: ${alive.length} alive, ${dead} dead/unreachable — skipping dead`);
     fresh = alive;
-    if (fresh.length === 0) return { inserted: 0, skipped: existingSet.size, dead };
+    if (fresh.length === 0) return { inserted: 0, skipped: knownCount, dead };
   }
 
   // 4. Fetch og:image + og:description for rows that don't have them
@@ -668,30 +727,13 @@ export async function upsertUrls(rows, {
     let ogDone = 0;
 
     const fetchOgMetaConcurrent = async (row) => {
-      const meta = await fetchOgMeta(row.url, { bypassCloudflare });
+      const meta = await fetchOgMeta(row.url, { bypassCloudflare, gate: fetchGate, cfg: getConfig(), fetcher: fetch });
       if (!row.og_image_url) row.og_image_url = meta.image;
       if (!row.description)  row.description  = meta.description;
       if (!row.language && meta.language) row.language = meta.language;
-      if (meta.canonical) {
-        const normCanonical = normaliseUrl(meta.canonical);
-        if (normCanonical && normCanonical !== row.url) {
-          let skipRewrite = false;
-          try {
-            const origHost = new URL(row.url).hostname.replace(/^www\./, '');
-            const canHost  = new URL(normCanonical).hostname.replace(/^www\./, '');
-            const canPath  = new URL(normCanonical).pathname;
-            const isIp     = /^\d{1,3}(\.\d{1,3}){3}$/.test(canHost);
-            const noDot    = !canHost.includes('.');
-            if (isIp || noDot) skipRewrite = true;
-            else if (origHost !== canHost && (canPath === '/' || canPath === '')) skipRewrite = true;
-            else if (origHost === canHost && (canPath === '/' || canPath === '')) skipRewrite = true;
-          } catch { skipRewrite = true; }
-          if (!skipRewrite) {
-            if (verbose) log(`[seed]   canonical rewrite: ${row.url} → ${normCanonical}`);
-            row.url = normCanonical;
-          }
-        }
-      }
+      // A rel=canonical is a hint, not a rule: record it beside the fetch URL
+      // instead of rewriting the URL the site actually served.
+      if (meta.canonical) row.canonical_url = meta.canonical;
       ogDone++;
       if (verbose && ogDone % 15 === 0) {
         const elapsed = (Date.now() - ogStart) / 1000;
@@ -718,7 +760,7 @@ export async function upsertUrls(rows, {
     if (skippedNoTitle > 0) {
       log(`[seed] Skipped ${skippedNoTitle} rows: missing title`);
     }
-    if (fresh.length === 0) return { inserted: 0, skipped: existingSet.size };
+    if (fresh.length === 0) return { inserted: 0, skipped: knownCount };
   }
 
   // 6. Batch upsert
@@ -729,6 +771,12 @@ export async function upsertUrls(rows, {
     const batch = fresh.slice(i, i + BATCH_SIZE).map((r) => ({
       url:            r.url,
       original_url:   r.url,
+      url_key:        r.url_key,
+      content_hash:   r.content_hash ?? contentHash(r),
+      simhash:        r.simhash ?? simhash64(`${r.title ?? ""}\n${r.description ?? ""}`),
+      ...(r.duplicate_of ? { duplicate_of: r.duplicate_of, duplicate_tier: r.duplicate_tier } : {}),
+      ...(r.canonical_url ? { canonical_url: r.canonical_url } : {}),
+      ...(r.tos_restricted ? { tos_restricted: true } : {}),
       title:          r.title        ?? null,
       description:    r.description  ?? null,
       og_image_url:   r.og_image_url ?? null,
@@ -752,11 +800,11 @@ export async function upsertUrls(rows, {
   }
 
   if (checkLive) {
-    log(`[seed] Done. Inserted: ${inserted}, Skipped: ${existingSet.size}, Dead: ${dead}`);
-    return { inserted, skipped: existingSet.size, dead };
+    log(`[seed] Done. Inserted: ${inserted}, Skipped: ${knownCount}, Dead: ${dead}`);
+    return { inserted, skipped: knownCount, dead };
   }
-  log(`[seed] Done. Inserted: ${inserted}, Skipped: ${existingSet.size}`);
-  return { inserted, skipped: existingSet.size, dead: 0 };
+  log(`[seed] Done. Inserted: ${inserted}, Skipped: ${knownCount}`);
+  return { inserted, skipped: knownCount, dead: 0 };
 }
 
 /**
@@ -796,10 +844,17 @@ export async function stageUrls(rows, {
   mkdirSync(outDir, { recursive: true });
   const safeName = (s) => String(s).replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
 
-  // 1. Normalise + drop unparseable
+  // 1. Keep the fetch URL as given; derive the compare key apart, drop unparseable.
   let fresh = rows
-    .map((r) => ({ ...r, url: normaliseUrl(r.url) }))
-    .filter((r) => r.url !== null);
+    .map((r) => {
+      const raw = String(r.url ?? "").trim();
+      const key = urlKey(raw);
+      const tos_restricted = isTosRestricted(raw);
+      return key
+        ? { ...r, url: raw, url_key: key, ...(tos_restricted ? { tos_restricted: true } : {}) }
+        : { ...r, url: raw, url_key: null };
+    })
+    .filter((r) => r.url_key !== null);
 
   // 1a. Drop local-business / retail storefront URLs
   fresh = fresh.filter((r) => !isLocalBusiness(r.url));
@@ -821,6 +876,16 @@ export async function stageUrls(rows, {
     fresh = capped;
   }
 
+  // 1d. Tiered dedupe: exact duplicates collapse; near-duplicates stay flagged.
+  const annotated = annotateDuplicates(fresh);
+  const exactDuplicates = annotated.filter(isExactDuplicate);
+  if (exactDuplicates.length) {
+    log(`[stage] Dropped ${exactDuplicates.length} exact duplicate rows (url_key/content_hash)`);
+  }
+  fresh = annotated.filter((r) => !isExactDuplicate(r));
+
+  const fetchGate = createFetchGate({ cfg: getConfig(), fetcher: fetch });
+
   // 2. Liveness check (concurrent HEAD requests)
   let dead = 0;
   if (checkLive && fresh.length > 0) {
@@ -830,6 +895,8 @@ export async function stageUrls(rows, {
     for (let i = 0; i < fresh.length; i += LIVE_CONCURRENCY) {
       const batch = fresh.slice(i, i + LIVE_CONCURRENCY);
       const results = await Promise.all(batch.map(async (row) => {
+        const verdict = await fetchGate(row.url);
+        if (!verdict.allowed) return row;
         try {
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), LIVE_TIMEOUT_MS);
@@ -860,27 +927,12 @@ export async function stageUrls(rows, {
     const needsOg = fresh.filter((r) => !r.og_image_url || !r.description);
     for (let i = 0; i < needsOg.length; i += OG_CONCURRENCY) {
       await Promise.all(needsOg.slice(i, i + OG_CONCURRENCY).map(async (row) => {
-        const meta = await fetchOgMeta(row.url, { bypassCloudflare });
+        const meta = await fetchOgMeta(row.url, { bypassCloudflare, gate: fetchGate, cfg: getConfig(), fetcher: fetch });
         if (!row.og_image_url) row.og_image_url = meta.image;
         if (!row.description)  row.description  = meta.description;
         if (!row.language && meta.language) row.language = meta.language;
-        if (meta.canonical) {
-          const normCanonical = normaliseUrl(meta.canonical);
-          if (normCanonical && normCanonical !== row.url) {
-            let skipRewrite = false;
-            try {
-              const origHost = new URL(row.url).hostname.replace(/^www\./, '');
-              const canHost  = new URL(normCanonical).hostname.replace(/^www\./, '');
-              const canPath  = new URL(normCanonical).pathname;
-              const isIp     = /^\d{1,3}(\.\d{1,3}){3}$/.test(canHost);
-              const noDot    = !canHost.includes('.');
-              if (isIp || noDot) skipRewrite = true;
-              else if (origHost !== canHost && (canPath === '/' || canPath === '')) skipRewrite = true;
-              else if (origHost === canHost && (canPath === '/' || canPath === '')) skipRewrite = true;
-            } catch { skipRewrite = true; }
-            if (!skipRewrite) row.url = normCanonical;
-          }
-        }
+        // A rel=canonical is a hint; keep the fetch URL and record the hint.
+        if (meta.canonical) row.canonical_url = meta.canonical;
       }));
     }
   }
@@ -907,6 +959,9 @@ export async function stageUrls(rows, {
   for (const [src, group] of bySource) {
     const file = resolve(outDir, `${safeName(src)}.jsonl`);
     const existing = new Set();
+    const existingKeys = new Set();
+    const existingHashes = new Set();
+    const existingSims = [];
     let existingText = "";
     if (existsSync(file)) {
       try {
@@ -914,17 +969,46 @@ export async function stageUrls(rows, {
         for (const line of existingText.split("\n")) {
           const t = line.trim();
           if (!t) continue;
-          try { existing.add(JSON.parse(t).url); } catch { /* skip malformed line */ }
+          try {
+            const row = JSON.parse(t);
+            if (row.url) existing.add(row.url);
+            const key = row.url_key ?? urlKey(row.url);
+            if (key) existingKeys.add(key);
+            const hash = row.content_hash ?? contentHash(row);
+            if (hash) existingHashes.add(hash);
+            const sim = row.simhash ?? simhash64(`${row.title ?? ""}\n${row.description ?? ""}`);
+            if (sim) existingSims.push({ url: row.url, simhash: sim });
+          } catch { /* skip malformed line */ }
         }
       } catch { existingText = ""; }
     }
 
     const newLines = [];
     for (const r of group) {
-      if (existing.has(r.url)) continue;
+      const key = r.url_key ?? urlKey(r.url);
+      const hash = r.content_hash ?? contentHash(r);
+      if (existing.has(r.url) || (key && existingKeys.has(key)) || (hash && existingHashes.has(hash))) continue;
+      let duplicate_of = r.duplicate_of;
+      let duplicate_tier = r.duplicate_tier;
+      if (!duplicate_of && r.simhash) {
+        const near = existingSims.find((e) => hamming64(r.simhash, e.simhash) <= 3);
+        if (near) {
+          duplicate_of = near.url;
+          duplicate_tier = "simhash";
+        }
+      }
       existing.add(r.url);
+      if (key) existingKeys.add(key);
+      if (hash) existingHashes.add(hash);
+      if (r.simhash) existingSims.push({ url: r.url, simhash: r.simhash });
       newLines.push(JSON.stringify({
         url:            r.url,
+        url_key:        key ?? null,
+        content_hash:   hash ?? null,
+        simhash:        r.simhash ?? null,
+        ...(duplicate_of ? { duplicate_of, duplicate_tier } : {}),
+        ...(r.canonical_url ? { canonical_url: r.canonical_url } : {}),
+        ...(r.tos_restricted ? { tos_restricted: true } : {}),
         title:          r.title        ?? null,
         description:    r.description  ?? null,
         og_image_url:   r.og_image_url ?? null,

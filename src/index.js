@@ -14,6 +14,13 @@ export {
 export { mergeRemoteRows, mergedRows, pushStagedToStorage, pullPeer } from "./core/sync.js";
 export { aggregateRows, statsFromStaged, humanize } from "./core/analytics.js";
 export { listCache, pruneStaged, clearDiscovery, clearStaged } from "./core/data.js";
+export {
+  urlKey, contentHash, simhash64, hamming64, dedupeFields, annotateDuplicates,
+  isExactDuplicate, ensureDedupeSchema, upsertDedupeRow,
+} from "./core/dedupe.js";
+export {
+  ensureSearchSchema, ensureSearchIndex, rebuildSearchIndex, searchUrls, evaluateSearch,
+} from "./core/search.js";
 
 export * from "./core/seed.js";
 export * from "./engine/seeder-engine.js";

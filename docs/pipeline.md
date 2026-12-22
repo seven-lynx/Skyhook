@@ -128,6 +128,45 @@ its own backlog. `local_url_attributes` and `local_url_quality` use `INSERT OR R
 in the writer, which resets `synced` to its default - that is why a re-tagged row
 re-uploads without any extra flag being set.
 
+## Dedupe key and tiers
+
+The fetch URL and the compare key are kept apart. A staged row keeps the URL the
+seeder supplied (no forced HTTPS, no `www` rewrite, no tracking-parameter removal,
+no canonical rewrite from `rel=canonical`); `canonical_url` records a declared
+canonical as a hint beside it. The local policy transform stays `normaliseUrl` in
+`src/core/seed.js`; it is not the compare key.
+
+`url_key` is conservative RFC 3986 syntax normalization plus sorted query
+arguments: lowercase scheme/host, default port removed, dot-segments resolved,
+unreserved percent-encodings decoded, other triplets uppercased, fragment dropped,
+and `?b=2&a=1` equals `?a=1&b=2`. It does not force a scheme, strip `www`, drop
+tracking parameters, or remove a trailing slash.
+
+Duplicate detection is tiered and advisory:
+
+| Tier | Field | Result |
+|---|---|---|
+| 1 | `url_key` | exact duplicate; the later row is skipped and flagged in the sidecar |
+| 2 | `content_hash` (SHA-256 of normalized title + description) | exact duplicate; the later row is skipped and flagged |
+| 3 | `simhash` (64-bit SimHash over 5-shingles, Hamming distance <= 3) | candidate only; the row is kept with `duplicate_of` and `duplicate_tier: "simhash"` for curation |
+
+The local known-URLs database (`pipeline.knownUrlsDb`) carries a `url_dedupe`
+sidecar table beside `known_urls`:
+
+| Column | Contents |
+|---|---|
+| `url` | the fetch URL (primary key) |
+| `url_key` | the compare key |
+| `content_hash` | normalized title + description digest, or NULL |
+| `simhash` | 16-hex-character SimHash candidate key |
+| `duplicate_of` | the URL of the earlier row this one duplicates, or NULL |
+| `duplicate_tier` | `url_key`, `content_hash`, or `simhash` |
+| `updated_at` | when the sidecar row was last written |
+
+Staged JSONL rows carry `url_key`, `content_hash`, `simhash`, and (when flagged)
+`duplicate_of` / `duplicate_tier`; none of these columns are added to the user's
+`urls` table or its `config/schema.json` map.
+
 ## GUI
 
 The web GUI's **Pipeline** tab surfaces pipeline status (from `pipeline.status`, or a

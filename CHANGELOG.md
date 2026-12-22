@@ -6,7 +6,7 @@ rewritten each time. Versions follow semver, entries follow
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 Skyhook is not published to npm: a release is a git tag, a GitHub release and —
-once the desktop track ships — a signed installer.
+once the desktop track ships — an unsigned Windows installer (see `CODE_SIGNING.md`).
 
 ## [Unreleased]
 
@@ -32,12 +32,13 @@ once the desktop track ships — a signed installer.
   1-bit AND mask built from the alpha, and 256 as a PNG — where it carried one 256 px PNG that Windows
   rescaled three times for three different surfaces. `icons/icon.png` joins the bundle list for the
   non-Windows targets.
+- Windows releases are unsigned: all SignPath Foundation applications were rejected on
+  2026-12-22, and Skyhook proceeds without Authenticode code signing. `CODE_SIGNING.md`,
+  `README.md`, `docs/deployment.md`, and `docs/desktop.md` record the decline; no SignPath
+  certificate or signing job is used, and Windows may show *More info* → *Run anyway*.
 
 ### Fixed
 
-- `README.md` and `docs/deployment.md` no longer say the SignPath Foundation application was
-  submitted; `CODE_SIGNING.md` records it as deferred since 2026-11-29, and the two pages now
-  agree that signing is not applied for yet.
 - A replaced `icon.ico` now reaches the taskbar. The window sets its icon explicitly when it is built
   instead of leaving the default to the shell, which is where a tile drawn for the previous identity
   could outlive the file it came from.

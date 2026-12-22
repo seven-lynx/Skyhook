@@ -52,6 +52,7 @@ const COMMANDS = [
   ["pull",       "Pull untagged (--force all, --index-only just the dedup index, --skip-index no index rescan) URLs from storage"],
   ["upload",     "Upload staged URLs + local tags/attributes/quality to storage"],
   ["import-staged", "Import staged seeder JSONL into the offline DB (no Supabase round-trip)"],
+  ["search",     "Full-text search the offline DB (FTS5 BM25; --rebuild, --limit N, --json)"],
   ["settings",   "View or toggle node settings (allowRemote, peers)"],
   ["storage",    "Show the storage target and probe it (storage test: mapping vs the live table)"],
   ["init",       "Scaffold a new Skyhook setup (config, config/, seeders/, .skyhook/)"],
@@ -96,6 +97,7 @@ function helpFor(cmd) {
     tag:        "tag [--task KEY] [--model NAME] [--provider NAME] [--mode tag|retag-add|retag-replace] [--retry-failed] [--requeue-untagged] [--reask-no-tags] [--batch-size N] [--max N] [--min-tags N] [--tier N] [--model-source X] [--eject]",
     settings:   "settings                       (view)  |  settings allow-remote on|off",
     storage:    "storage                        (view)  |  storage test [--table T]",
+    search:     "search <query> [--limit N] [--rebuild] [--json]",
     init:       "init [--provider stage|sqlite|supabase|postgres] [--yes]",
     connect:    "connect [--provider supabase|postgres|sqlite|stage] [--url U] [--table T] [--columns a,b] [--schema PATH] [--db FILE] [--extra k=v,...] [--no-extra] [--conflict-key COL] [--dry-run] [--force] [--yes]",
     tui: "tui",
@@ -941,6 +943,49 @@ async function cmdImportStaged(a) {
 }
 
 // ── serve ───────────────────────────────────────────────────────────────────
+// Full-text search over the offline DB (FTS5 BM25; lexical first, no vector dependency).
+async function cmdSearch(a) {
+  const c = getConfig();
+  const limit = parseInt(val(a, "--limit", "20"), 10) || 20;
+  const rebuild = has(a, "--rebuild");
+  const asJson = has(a, "--json");
+  const words = [];
+  let skipNext = false;
+  for (const arg of a) {
+    if (skipNext) { skipNext = false; continue; }
+    if (arg === "--limit") { skipNext = true; continue; }
+    if (arg.startsWith("--")) continue;
+    words.push(arg);
+  }
+  const query = words.join(" ").trim();
+  if (!query) {
+    console.error("Usage: skyhook search <query> [--limit N] [--rebuild] [--json]");
+    process.exitCode = 1;
+    return;
+  }
+  let db;
+  try {
+    const { openSearchDb, searchUrls } = await import("../src/core/search.js");
+    db = openSearchDb(c.pipeline?.offlineDb);
+    const results = searchUrls(db, query, { limit, rebuild });
+    if (asJson) {
+      console.log(JSON.stringify(results, null, 2));
+    } else if (!results.length) {
+      console.log("No matches.");
+    } else {
+      for (const [i, row] of results.entries()) {
+        console.log(`${i + 1}. ${row.title || "(no title)"}  [bm25 ${row.score.toFixed(4)}]`);
+        console.log(`   ${row.url}`);
+      }
+    }
+  } catch (err) {
+    console.error(`Search error: ${err.message}`);
+    process.exitCode = 1;
+  } finally {
+    if (db) db.close();
+  }
+}
+
 async function cmdServe(a) {
   const port = parseInt(val(a, "--port", "4173"), 10) || 4173;
   // Loopback unless asked otherwise; a non-loopback host needs the shared token
@@ -1014,6 +1059,7 @@ case "backup": await cmdBackup(args); break;
     case "pull": await cmdPull(args); break;
     case "upload": await cmdUpload(args); break;
   case "import-staged": await cmdImportStaged(args); break;
+    case "search": await cmdSearch(args); break;
     case "settings": cmdSettings(args); break;
     case "storage": await cmdStorage(args); break;
     case "init": await cmdInit(args); break;

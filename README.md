@@ -137,6 +137,7 @@ Env fallbacks: `FLARESOLVERR_ENABLED=1`, `FLARESOLVERR_EXE`, `FLARESOLVERR_URL`,
 | `tag` | Offline LLM tag worker (resumable; `--mode retag-add\|retag-replace`, `--retry-failed`, `--requeue-untagged`, `--reask-no-tags`, `--eject`) |
 | `pull` / `upload` | Pull URLs into the offline DB / upload tags & attributes back |
 | `import-staged` | Import staged seeder JSONL into the offline DB (the step `pull` runs, on its own) |
+| `search <query>` | Search the offline DB with FTS5 BM25 (`--limit`, `--rebuild`, `--json`) |
 | `settings` | View or toggle node settings (`allow-remote`) |
 | `storage` | Show the configured storage target (`storage test` probes it read-only) |
 | `init` | Scaffold `skyhook.config.json`, `config/`, `seeders/`, `.skyhook/` |
@@ -170,6 +171,7 @@ Run `node bin/skyhook.js help <command>` for a command's flags.
 - [Tagging](docs/tagging.md) — LLM tagging + fill-the-gap tasks
 - [Offline pipeline](docs/pipeline.md) — `pull` / `tag` / `upload`
 - [Fetch and storage policy](docs/policy.md) - robots, restricted hosts, store limits
+- [Search](docs/search.md) - FTS5 BM25 search and the local evaluation script
 - [Multi-node](docs/multi-node.md) — PC ⇄ Pi controller/worker pair
 - [HTTP API](docs/api.md) — JSON API reference
 - [Deployment](docs/deployment.md) — systemd timer + `init` scaffold

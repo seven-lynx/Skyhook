@@ -1,21 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" fill="none">
-  <!--
-    Skyhook — the mark.
-
-    A crane hook seen head-on: a cable from the upper left feeding a thick bowl whose tip curls up
-    to the right and leaves the throat open. Drawn on nothing, so the same file works on the dark
-    console, on a light splash, and in the installer.
-
-    The cable is the accent token (#6cb6ff) and the hook the ice token (#cfe3ef) — the two colours
-    the interface already uses for "the thing you act on". 12.5/96 is deliberate: at a 24 px taskbar
-    tile that is a ~3 px stroke, where the previous 7/96 monoline collapsed to a hairline. The mark
-    fills 68% of the box, which leaves the padding a rounded plate wants.
-
-    The cable meets the bowl at the arc's 225deg start point, along that point's tangent, so the
-    round caps hide the joint and the two strokes read as one object.
-  -->
-  <g stroke-linecap="round">
-    <path d="M18.53 15.62 L42.53 39.62" stroke="#6cb6ff" stroke-width="8" />
-    <path d="M42.53 39.62 A20 20 0 1 0 73.7 59.47" stroke="#cfe3ef" stroke-width="12.5" />
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="160" viewBox="0 0 680 160" fill="none" role="img" aria-labelledby="sh-logo-title sh-logo-desc">
+  <title id="sh-logo-title">Skyhook</title>
+  <desc id="sh-logo-desc">Skyhook crane hook mark and horizontal wordmark lockup.</desc>
+  <g transform="translate(8, 8) scale(0.28125)">
+    <rect x="24" y="24" width="464" height="464" rx="108" fill="#090A0C"/>
+    <g transform="translate(44.8, 44.8) scale(4.4)" stroke-linecap="round">
+      <path d="M18.53 15.62 L42.53 39.62" stroke="#6CB6FF" stroke-width="8"/>
+      <path d="M42.53 39.62 A20 20 0 1 0 73.7 59.47" stroke="#CFE3EF" stroke-width="12.5"/>
+    </g>
   </g>
+  <text x="176" y="92" font-family="'Segoe UI', Inter, Arial, Helvetica, sans-serif" font-size="68" font-weight="800" letter-spacing="-1.4" fill="#090A0C">Sky<tspan fill="#1D63B8">hook</tspan></text>
+  <text x="178" y="128" font-family="Consolas, 'Cascadia Mono', 'Liberation Mono', monospace" font-size="15" font-weight="600" letter-spacing="1.6" fill="#4B5563">DISCOVER · ENRICH · CURATE · TAG · PUSH</text>
 </svg>

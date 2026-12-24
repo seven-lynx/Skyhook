@@ -177,8 +177,8 @@ whole `.skyhook/` directory resets all runtime state.
 ## 5. Command reference
 
 Entry point is `node bin/skyhook.js <command>` (also `skyhook` via the
-package.json `bin` entry). The CLI command array has 28 entries, including the
-`status` alias for `list` and `help` (bin/skyhook.js:34-63).
+package.json `bin` entry). The CLI command array has 29 entries, including the
+`status` alias for `list` and `help` (bin/skyhook.js:33-63).
 
 | Command | Syntax and flags |
 |---|---|
@@ -200,6 +200,7 @@ package.json `bin` entry). The CLI command array has 28 entries, including the
 | pull | `pull [--force] [--max N] [--index-only] [--skip-index]` |
 | upload | `upload [--dry-run]` |
 | import-staged | `import-staged` (no flags) |
+| search | `search <query> [--limit N] [--rebuild] [--json]` (FTS5 BM25 over the offline DB; `--rebuild` refreshes the index) |
 | settings | `settings` (view) \| `settings allow-remote on\|off` |
 | storage | `storage` (view) \| `storage test [--table T]` |
 | init | `init [--provider stage\|sqlite\|supabase\|postgres] [--yes]` |

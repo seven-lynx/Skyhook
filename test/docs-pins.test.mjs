@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "fs";
+import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
 
@@ -64,4 +65,48 @@ test("docs: the pin rule refuses a snippet that stopped naming a tag", () => {
   const source = { file: "docs/quickstart.md", text: "npm install github:seven-lynx/skyhook" };
   assert.deepEqual(stalePins([source], "0.6.0"), [], "a bare install names no version to compare");
   assert.deepEqual(unpinnedDocs([source]), ["docs/quickstart.md"]);
+});
+
+function helpCommands() {
+  const run = spawnSync(process.execPath, [join(root, "bin", "skyhook.js"), "help"], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  assert.equal(run.status, 0, run.stderr);
+  return [...run.stdout.matchAll(/^\s{2}([a-z][a-z-]*)\s{2,}\S/gm)].map((match) => match[1]);
+}
+
+function userGuideCommandCells(guide) {
+  const body = guide.replace(/\r\n/g, "\n");
+  const start = body.indexOf("## 5. Command reference");
+  const end = body.indexOf("\n## ", start + 1);
+  if (start === -1 || end === -1) return null;
+  const names = new Set();
+  for (const line of body.slice(start, end).split("\n")) {
+    if (!line.startsWith("| ")) continue;
+    const cell = line.split("|")[1] ?? "";
+    for (const name of cell.split("/")) {
+      const trimmed = name.trim();
+      if (trimmed !== "") names.add(trimmed);
+    }
+  }
+  return names;
+}
+
+function commandsMissingFrom(guide, commands) {
+  const cells = userGuideCommandCells(guide);
+  if (cells === null) return [...commands];
+  return commands.filter((name) => !cells.has(name));
+}
+
+test("docs: the user guide command table names every CLI command", () => {
+  const commands = helpCommands();
+  assert.ok(commands.length > 20, "help printed its command table");
+  const guide = readFileSync(join(root, "docs", "user-guide.md"), "utf8");
+  assert.deepEqual(commandsMissingFrom(guide, commands), [], "every command `skyhook help` lists has a user-guide row");
+});
+
+test("docs: the command coverage check refuses a missing row", () => {
+  const guide = "## 5. Command reference\n\n| Command | Syntax |\n|---|---|\n| list | `list` |\n\n## 6. Next\n";
+  assert.deepEqual(commandsMissingFrom(guide, ["list", "search"]), ["search"]);
 });

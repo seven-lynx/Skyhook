@@ -72,6 +72,7 @@ same commit, or neither does; `check_plans.py` rule `W15` warns while they disag
 | `CHANGELOG.md` | release history, newest first — the README Status paragraph is rewritten from it each release |
 | `CODE_SIGNING.md` | why Windows releases are unsigned, what the updater signs, and who approves a release |
 | `SECURITY.md` | the private vulnerability reporting route and supported versions |
+| `THIRD_PARTY_NOTICES.md` | the dependency licenses from `package-lock.json`; regenerate with `node scripts/notices.mjs`, check with `--check` |
 | `.env.example` | the credentials and proxy overrides `.env` may set, with empty values; `src/config.js` reads them. Engine timeouts: [troubleshooting.md](troubleshooting.md#a-seeder-run-is-killed-after-half-an-hour-or-never-stops) |
 | `src/config.js` | `DEFAULTS` — the defaults every install starts from |
 | `config/categories.json` | the taxonomy: 8 pillars, 98 subcategories |

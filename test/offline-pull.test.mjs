@@ -1,4 +1,4 @@
-﻿/**
+/**
  * offline-pull.test.mjs - `pull --skip-index` skips the dedup rescan.
  *
  * The index sync walks every URL by primary key on each pull (urls.id is a random UUID,

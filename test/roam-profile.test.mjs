@@ -1,4 +1,4 @@
-﻿/**
+/**
  * roam-profile.test.mjs - the tracked half of the Roam profile.
  *
  * `.skyhook/roam/` is gitignored, so a fresh clone rebuilds it from three tracked things: the

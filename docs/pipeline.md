@@ -282,3 +282,49 @@ A config-declared job with no status-script counterpart is listed on the pipelin
 `idle` / `running` dot; a **card action** (the button itself) still comes from `pipeline.status`, so
 the desktop status script draws the two buttons and the job map supplies the commands.
 
+## Re-checking liveness before a cull
+
+`reverify` measures whether a URL set is alive before a plan is applied. It exists because the
+quality pass judges a URL from its title and description, not from a fetch: `is_broken`,
+`is_parked` and `is_spam` can record a failed or missing fetch instead of junk, and
+`quality_score <= 2` covers legitimate reference pages the model underrated. A plan that looks
+safe on those columns is not evidence; a probe is.
+
+```bash
+# 300 tier A candidates, chosen by seed so the run can be repeated exactly.
+skyhook reverify --tier-a --sample 300 --seed 231 --out reverify.json
+
+# One flag, the whole set, or a list recorded by an earlier report.
+skyhook reverify --flag broken --all
+skyhook reverify --source atlasobscura --concurrency 6
+skyhook reverify --from reverify.json
+```
+
+Each URL gets a `HEAD` first. When HEAD answers 403, 405, 406, 407, 429, 451 or 503 - or fails at
+the transport - it gets a `GET` with `Range: bytes=0-1023`, so a server that refuses HEAD is not
+written off as dead. The probe sends a current desktop Chrome user agent (`--user-agent` overrides
+it), follows redirects, and stops after `--timeout` milliseconds (default 10000) at
+`--concurrency` at a time (default 4, maximum 16). It probes 100 rows by default; `--sample N`
+picks a seeded subset and `--all` probes every selected row.
+
+The verdict is deliberately narrow:
+
+| Verdict | What it means |
+|---|---|
+| `alive` | a 2xx or 3xx answer, from HEAD or from the ranged GET |
+| `blocked` | a live host refused the client (401, 402, 403, 405, 406, 407, 429, 451, 503, 999) |
+| `dead` | 404 or 410 on both methods, or a hostname that does not resolve |
+| `unknown` | a timeout, a TLS failure, a 5xx, or another answer that proves nothing |
+
+`unknown` is not folded into `dead`: a 500 or a timeout is not a missing page. A 403 that both
+methods return is `blocked`, not `dead` - the row is alive and refusing the probe.
+
+The command opens `pipeline.offlineDb` **read-only**, opens no storage client, and changes no
+column. Its only write is the JSON file named by `--out`, which carries the run's start and finish,
+the selection (`mode`, candidate count, sample size, seed, `rowsHash`), every probe's HEAD status,
+GET status, error code and `at` time, and the counts. Re-running with the same seed over the same
+DB selects the same rows; `--from` replays a recorded list. The summary prints counts overall, per
+flag (`is_broken`, `is_parked`, `is_spam`, `score_at_most`) and per final status, plus the Wilson
+95 percent interval for the alive share. That interval is URL-level; if failures cluster by domain,
+the domain-level uncertainty is larger and the report says so.
+

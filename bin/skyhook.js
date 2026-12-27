@@ -27,7 +27,7 @@ import { mergeRemoteRows, pushStagedToStorage } from "../src/core/sync.js";
 import { spawnSync } from "child_process";
 import { join, resolve, dirname } from "path";
 import { fileURLToPath } from "url";
-import { existsSync, mkdirSync, writeFileSync, copyFileSync } from "fs";
+import { existsSync, mkdirSync, writeFileSync, copyFileSync, readFileSync } from "fs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -862,10 +862,20 @@ async function cmdTag(a) {
   if (resolved.warning) console.warn(`Tag worker: ${resolved.warning}`);
   else if (resolved.loaded && resolved.loadTimeSeconds) console.log(`Tag worker: loaded ${model} in ${resolved.loadTimeSeconds}s`);
 
+  // The vocabulary the model may emit. Without it the worker falls back to a `local_tags` table
+  // that a fresh offline DB does not have, and every slug the model returned was dropped as
+  // "not in the vocabulary" - one real pass marked 199 of 200 URLs as answered with no tags.
+  let validTags = null;
+  try {
+    const raw = JSON.parse(readFileSync(c.tagging?.vocabFile, "utf8"));
+    validTags = Array.isArray(raw) ? raw : (Array.isArray(raw?.tags) ? raw.tags : null);
+  } catch { /* no vocab file: the worker's own fallback still applies */ }
+
   const opts = {
     dbPath: c.pipeline?.offlineDb,
     provider,
     model,
+    validTags,
     prompt: loadPrompt(c.tagging?.promptFile),
     modelSource: val(a, "--model-source", c.tagging?.worker?.modelSource || "llm"),
     batchSize: parseInt(val(a, "--batch-size", String(c.tagging?.worker?.batchSize || 25)), 10) || 25,

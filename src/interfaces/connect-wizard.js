@@ -22,6 +22,7 @@ import { confirm, input, password, select } from "@inquirer/prompts";
 import {
   CANONICAL_FIELDS, inspectStorage, listStorageProviders, suggestMapping, validateMapping,
 } from "../adapters/storage/index.js";
+import { configSource } from "../config.js";
 
 /** The wizard's first choice. `DEFAULTS.storage.provider` stays `stage` — a default is not a nudge. */
 export const DEFAULT_PROVIDER = "supabase";
@@ -350,7 +351,7 @@ export async function runConnectWizard({ cwd = process.cwd(), opts = {} } = {}) 
     columnList = raw.split(",").map((c) => c.trim()).filter(Boolean);
   }
 
-  const configFile = join(cwd, "skyhook.config.json");
+  const configFile = configSource()?.file ?? join(cwd, "skyhook.config.json");
   const schemaFile = table ? resolveSchemaTarget(cwd, opts.schemaFile) : null;
   const previous = schemaFile ? readJsonConfig(schemaFile) : {};
   const priorColumns = previous.columns && typeof previous.columns === "object" ? previous.columns : {};

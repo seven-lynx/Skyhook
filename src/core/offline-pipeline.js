@@ -366,12 +366,19 @@ export async function uploadStagedUrls(sb, db, { dryRun = false }) {
   }
 
   let inserted = 0;
-  // Approval is a decision, not a constant. A row Roam should not serve yet is uploaded with
-  // `approved = false` rather than dropped: the row and its tags survive for review, and the URL
-  // is in the dedupe index either way, so skipping it here would quietly lose it.
-  const tagCount = db.prepare("SELECT COUNT(*) AS c FROM local_url_tags WHERE url_id = ?");
-  const qualityOf = db.prepare("SELECT * FROM local_url_quality WHERE url_id = ?");
+  // Approval is a decision, not a constant. A row the target should not serve yet is uploaded with
+  // `approved = false` rather than dropped: the row keeps its identity and its tags, and the URL is
+  // in the dedupe index either way. `skyhook promote` is the way back - the upsert cannot flip it.
+  // Both tag tables may be absent on a data directory that never ran `tag`, which is a legitimate
+  // upload: every row is then untagged and none can be approved.
+  const tagTable = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='local_url_tags'").get();
+  const tagCount = tagTable
+    ? db.prepare("SELECT COUNT(*) AS c FROM local_url_tags WHERE url_id = ?")
+    : { get: () => ({ c: 0 }) };
   const qualityTable = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='local_url_quality'").get();
+  const qualityOf = qualityTable
+    ? db.prepare("SELECT * FROM local_url_quality WHERE url_id = ?")
+    : { get: () => null };
   const approve = (r) => {
     if (tagCount.get(r.id).c === 0) return false;             // never tagged
     if (!qualityTable) return false;                           // never assessed
@@ -429,6 +436,19 @@ export async function uploadStagedUrls(sb, db, { dryRun = false }) {
 // the rows it just sent, so those rows leave the `synced = 0` predicate; an
 // OFFSET cursor then steps over an equal number of still-unsynced rows, and one
 // pass uploads about half its backlog.
+/** Add the `synced` column to whichever local tag tables exist, and to no others. */
+export function ensureSyncedColumns(db) {
+  const added = [];
+  for (const table of ["local_url_tags", "local_url_attributes", "local_url_quality"]) {
+    // `PRAGMA table_info` on a table that does not exist answers an empty list, so the loop used
+    // to run `ALTER TABLE` on nothing and crash an upload whose local DB had never been tagged.
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+    if (!cols.length) continue;
+    if (!cols.includes("synced")) { db.exec(`ALTER TABLE ${table} ADD COLUMN synced INTEGER DEFAULT 0`); added.push(table); }
+  }
+  return added;
+}
+
 function unsyncedPager(db, table, columns, batchSize) {
   const sql = `SELECT rowid AS _rowid, ${columns} FROM ${table}
                WHERE (synced = 0 OR synced IS NULL) AND rowid > ?
@@ -549,11 +569,7 @@ export async function uploadOffline({ config, dryRun = false, batchSize = 500 })
   const sb = await sbClient(config);
   const db = openOffline(config);
   try {
-    // Ensure synced columns exist on the local tag tables.
-    for (const table of ["local_url_tags", "local_url_attributes", "local_url_quality"]) {
-      const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
-      if (!cols.includes("synced")) db.exec(`ALTER TABLE ${table} ADD COLUMN synced INTEGER DEFAULT 0`);
-    }
+    ensureSyncedColumns(db);
 
     if (dryRun) console.log("Dry run — nothing is written; the counts report what a real upload would send.");
     const enums = enumTable(config);

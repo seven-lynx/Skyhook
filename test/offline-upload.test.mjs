@@ -1,4 +1,4 @@
-/**
+﻿/**
  * offline-upload.test.mjs - `upload --dry-run` writes nothing.
  *
  * The flag used to gate only the staged-URL insert: the three row uploaders ran
@@ -14,7 +14,7 @@ import { mkdirSync, readFileSync, rmSync } from "fs";
 import { join } from "path";
 import Database from "better-sqlite3";
 import {
-  uploadTagRows, uploadAttrRows, uploadQualityRows, uploadStagedUrls,
+  uploadTagRows, uploadAttrRows, uploadQualityRows, uploadStagedUrls, ensureSyncedColumns,
 } from "../src/core/offline-pipeline.js";
 
 const root = process.cwd();
@@ -135,4 +135,46 @@ test("M2: an empty staged set returns approved and held as zero", async () => {
   const result = await uploadStagedUrls(sbStub(), db, {});
   assert.deepEqual(result, { staged: 0, inserted: 0, remapped: 0, existing: 0, approved: 0, held: 0 },
     "the summary line reads these fields on every run");
+});
+
+test("M3: a DB that never ran tag gets no ALTER TABLE and uploads with every row held", async () => {
+  const dir = join(root, ".tmp-upload-nottag");
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const db = new Database(join(dir, "offline.db"));
+  db.exec("CREATE TABLE urls (id TEXT PRIMARY KEY, title TEXT, url TEXT, original_url TEXT, is_staged INTEGER DEFAULT 0)");
+  db.prepare("INSERT INTO urls (id, title, url, original_url, is_staged) VALUES (?, ?, ?, ?, 1)").run("u1", "A page", "https://a.example/x", "https://a.example/x");
+  assert.deepEqual(ensureSyncedColumns(db), [], "no table, no ALTER");
+  const result = await uploadStagedUrls(sbStub(), db, {});
+  assert.equal(result.approved, 0, "no tags, no approval");
+  assert.equal(result.held, 1);
+  assert.equal(db.prepare("SELECT is_staged FROM urls WHERE id = 'u1'").get().is_staged, 0, "sent, so marked");
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("M3: ensureSyncedColumns adds the column only where the table exists", () => {
+  const dir = join(root, ".tmp-upload-synced");
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const db = new Database(join(dir, "offline.db"));
+  db.exec("CREATE TABLE local_url_tags (url_id TEXT, tag_slug TEXT)");
+  assert.deepEqual(ensureSyncedColumns(db), ["local_url_tags"]);
+  assert.deepEqual(ensureSyncedColumns(db), [], "idempotent");
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("M3: the payload for an untagged row carries approved false", async () => {
+  const dir = join(root, ".tmp-upload-nottag2");
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const db = new Database(join(dir, "offline.db"));
+  db.exec("CREATE TABLE urls (id TEXT PRIMARY KEY, title TEXT, url TEXT, is_staged INTEGER DEFAULT 0)");
+  db.prepare("INSERT INTO urls (id, title, url, is_staged) VALUES (?, ?, ?, 1)").run("u1", "A page", "https://a.example/x");
+  const sb = sbStub();
+  await uploadStagedUrls(sb, db, {});
+  assert.equal(sb.upserts[0].rows[0].approved, false, "no tag table means no approval");
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
 });

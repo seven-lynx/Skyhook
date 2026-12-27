@@ -372,15 +372,21 @@ export async function uploadStagedUrls(sb, db, { dryRun = false }) {
   // Both tag tables may be absent on a data directory that never ran `tag`, which is a legitimate
   // upload: every row is then untagged and none can be approved.
   const tagTable = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='local_url_tags'").get();
-  const tagCount = tagTable
-    ? db.prepare("SELECT COUNT(*) AS c FROM local_url_tags WHERE url_id = ?")
-    : { get: () => ({ c: 0 }) };
+  const tagSlugs = tagTable
+    ? db.prepare("SELECT tag_slug FROM local_url_tags WHERE url_id = ?")
+    : { all: () => [] };
   const qualityTable = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='local_url_quality'").get();
   const qualityOf = qualityTable
     ? db.prepare("SELECT * FROM local_url_quality WHERE url_id = ?")
     : { get: () => null };
+  // A tag that the target vocabulary does not hold is skipped by uploadTagRows, so it cannot be
+  // the reason a row is approved: approval and the tag upload have to agree on what "has a tag"
+  // means. A failed lookup holds every row, which is the safe direction to be wrong in.
+  const { data: tagRows, error: tagLookupError } = await sb.from("tags").select("id, slug");
+  const targetTags = tagLookupError ? null : new Set((tagRows || []).map((t) => t.slug));
   const approve = (r) => {
-    if (tagCount.get(r.id).c === 0) return false;             // never tagged
+    if (!targetTags) return false;                             // cannot verify the vocabulary
+    if (!tagSlugs.all(r.id).some((t) => targetTags.has(t.tag_slug))) return false; // no tag that resolves
     if (!qualityTable) return false;                           // never assessed
     const q = qualityOf.get(r.id);
     if (!q) return false;

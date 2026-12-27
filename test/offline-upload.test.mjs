@@ -241,3 +241,19 @@ test("M4d: a chunk whose retries are exhausted aborts before any insert", async 
   assert.equal(db.prepare("SELECT is_staged FROM urls WHERE id = 'r1'").get().is_staged, 1);
   db.close();
 });
+
+test("m2: a tag the target vocabulary does not hold cannot approve a row", async () => {
+  const db = stagedFixture("m2", [
+    { id: "good", tags: ["cities"], score: 8 },
+    { id: "invented", tags: ["made-up-slug"], score: 8 },
+    { id: "mixed", tags: ["made-up-slug", "cities"], score: 8 },
+  ]);
+  const sb = sbStub({ tags: [{ id: "tag-1", slug: "cities" }] });
+  const result = await uploadStagedUrls(sb, db, {});
+  const byId = Object.fromEntries(sb.upserts.flatMap((u) => u.rows).map((r) => [r.id, r.approved]));
+  assert.equal(byId.good, true);
+  assert.equal(byId.invented, false, "uploadTagRows would skip this slug");
+  assert.equal(byId.mixed, true, "one resolving tag is enough");
+  assert.deepEqual({ approved: result.approved, held: result.held }, { approved: 2, held: 1 });
+  db.close();
+});

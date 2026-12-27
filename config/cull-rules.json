@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "tierA": {
+    "scoreAtMost": 2,
+    "flags": ["is_spam", "is_parked", "is_broken"]
+  },
+  "protect": {
+    "userTables": ["ratings", "saved_urls", "collection_items", "shared_urls", "url_reports"],
+    "noQualityRow": true
+  },
+  "tables": {
+    "urls": "urls"
+  },
+  "qualityTables": ["local_url_quality", "url_quality"],
+  "limits": {
+    "maxPercent": 12,
+    "batchSize": 500,
+    "soakDays": 30,
+    "samplesPerRule": 50
+  }
+}

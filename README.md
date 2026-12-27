@@ -137,6 +137,7 @@ Env fallbacks: `FLARESOLVERR_ENABLED=1`, `FLARESOLVERR_EXE`, `FLARESOLVERR_URL`,
 | `tag` | Offline LLM tag worker (resumable; `--mode retag-add\|retag-replace`, `--retry-failed`, `--requeue-untagged`, `--reask-no-tags`, `--eject`) |
 | `pull` / `upload` | Pull URLs into the offline DB / upload tags & attributes back |
 | `import-staged` | Import staged seeder JSONL into the offline DB (the step `pull` runs, on its own) |
+| `cull` | Retire low-quality URLs: `plan` (read-only, writes a hashed plan), `apply` (soft, journaled), `restore`, `purge` (after a soak, with a typed count) |
 | `search <query>` | Search the offline DB with FTS5 BM25 (`--limit`, `--rebuild`, `--json`) |
 | `settings` | View or toggle node settings (`allow-remote`) |
 | `storage` | Show the configured storage target (`storage test` probes it read-only) |

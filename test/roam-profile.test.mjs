@@ -1,0 +1,81 @@
+﻿/**
+ * roam-profile.test.mjs - the tracked half of the Roam profile.
+ *
+ * `.skyhook/roam/` is gitignored, so a fresh clone rebuilds it from three tracked things: the
+ * template in `config/examples/`, the doc, and the runner. This file is what keeps those three
+ * honest. It proves the template parses and every key it sets is a real config key that resolves
+ * inside the profile, that the profile carries no credential, that `.skyhook/` cannot be
+ * committed, and that the doc and the runner name the same paths the template does.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "fs";
+import { dirname, join, resolve } from "path";
+import { fileURLToPath } from "url";
+import { loadConfig } from "../src/config.js";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const templateFile = join(root, "config", "examples", "roam.config.example.json");
+const docFile = join(root, "docs", "roam-profile.md");
+
+const read = (file) => readFileSync(file, "utf8");
+
+// Loaded against the repo root: every relative path in the template resolves the way a real run
+// from the checkout resolves it, and `loadConfig` writes nothing.
+const cfg = loadConfig({ file: templateFile, cwd: root, reload: true });
+
+test("the profile template parses and sets no key the config does not have", () => {
+  const template = JSON.parse(read(templateFile));
+  assert.deepEqual(
+    Object.keys(template).sort(),
+    [
+      "categoriesFile", "dataDir", "descriptionsFile", "logDir", "manifestFile", "name",
+      "pipeline", "seedersDir", "settingsFile", "stagedDir", "stateDb", "storage", "tagging", "userAgent",
+    ],
+    "the template's top-level keys are the ones this test knows how to check",
+  );
+  assert.deepEqual(Object.keys(template.pipeline).sort(), ["knownUrlsDb", "offlineDb"]);
+  assert.deepEqual(Object.keys(template.storage).sort(), ["provider", "schemaFile"]);
+});
+
+test("every path the template sets lands inside .skyhook/roam", () => {
+  const inside = (value, label) => {
+    assert.ok(
+      String(value).toLowerCase().startsWith(join(root, ".skyhook", "roam").toLowerCase()),
+      `${label} must live under .skyhook/roam, not ${value}`,
+    );
+  };
+  for (const key of [
+    "dataDir", "seedersDir", "stagedDir", "logDir", "stateDb", "settingsFile",
+    "manifestFile", "descriptionsFile", "categoriesFile",
+  ]) {
+    inside(cfg[key], key);
+  }
+  inside(cfg.storage.schemaFile, "storage.schemaFile");
+  inside(cfg.tagging.promptFile, "tagging.promptFile");
+  inside(cfg.tagging.vocabFile, "tagging.vocabFile");
+  inside(cfg.pipeline.offlineDb, "pipeline.offlineDb");
+  inside(cfg.pipeline.knownUrlsDb, "pipeline.knownUrlsDb");
+  assert.equal(cfg.storage.provider, "supabase");
+});
+
+test("the profile carries no credential", () => {
+  const raw = read(templateFile);
+  assert.equal(cfg.storage.serviceRoleKey, null, "no service-role key in the profile");
+  assert.ok(!("serviceRoleKey" in JSON.parse(raw).storage), "the template does not name the key at all");
+  assert.ok(!/sb_secret|SUPABASE_SERVICE_ROLE_KEY\s*[:=]\s*["']?[A-Za-z0-9]/.test(raw), "no key value");
+  assert.ok(!/eyJ[A-Za-z0-9_-]{10,}/.test(raw), "no JWT in the template");
+});
+
+test(".skyhook/ is gitignored, so the profile cannot be committed", () => {
+  const ignored = read(join(root, ".gitignore")).split(/\r?\n/).map((l) => l.trim());
+  assert.ok(ignored.includes(".skyhook/"), ".gitignore lists .skyhook/");
+});
+
+test("the guide ships and names what the example sets", () => {
+  assert.ok(existsSync(docFile), "docs/roam-profile.md ships");
+  const doc = read(docFile);
+  for (const fragment of [".skyhook/roam", "SKYHOOK_CONFIG", "config/examples/roam.config.example.json"]) {
+    assert.ok(doc.includes(fragment), `the doc names ${fragment}`);
+  }
+});

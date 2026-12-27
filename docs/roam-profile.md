@@ -138,6 +138,8 @@ this branch; "open" means it is recorded here and not yet changed.
 | 15 | The rules text says 245 tests; the suite is 287. | `AGENTS.md` | open |
 | 16 | A target project's own `skyhook.config.json` pointed at `scripts/skyhook/{categories,tags,schema}.json` and `scripts/reports/offline/roam.db`, none of which exist; a profile replaces it. | outside this repo | open - delete or repoint it |
 
+| 17 | `promote` asks the target one request per row (a tag read, a quality read and an update for each candidate), so a large held set is slow and is bounded with `--max`. | `src/core/promote.js` | open - the N+1 is deliberate for now |
+
 The `#` column is the order they were met, not severity; the ones that blocked a real upload were
 3, 2, 4, 7, 8 and 9.
 

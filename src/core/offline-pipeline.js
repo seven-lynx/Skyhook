@@ -400,8 +400,9 @@ export async function uploadStagedUrls(sb, db, { dryRun = false }) {
     if (ok) approvedCount++; else heldCount++;
     return {
       id: r.id, url: r.url,
-      // A target may declare `original_url` NOT NULL while a seeder never had a canonical form to
-      // supply; the fetch URL is the honest value there, and omitting the column rejected the batch.
+      // `original_url` is never carried locally - neither PULL_COLS nor FIELD_TO_COL has it - so the
+      // fetch URL is the only value there is. A target that declares the column NOT NULL rejects the
+      // whole batch without it, which is how this line was found.
       original_url: r.original_url ?? r.url,
       title: r.title ?? null, description: r.description ?? null,
       og_image_url: r.og_image_url ?? null, category_id: r.category_id ?? null,

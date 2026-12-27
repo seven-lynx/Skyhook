@@ -101,8 +101,12 @@ node scripts/run-roam-feed.mjs promote --dry-run   # count only
 node scripts/run-roam-feed.mjs promote             # update `approved` on rows that now pass
 ```
 
-It reads the target's own `url_tags` and `url_quality` for the rows the target holds as unapproved,
-applies exactly the gate the upload applies, and writes the `approved` column alone. The counts name
+It reads the target's own `url_tags` and `url_quality` for **the rows this data directory uploaded**, and
+applies exactly the gate the upload applies, then writes the `approved` column alone.
+
+The scope is deliberate: a data directory knows its own rows, and a target-wide sweep would also
+re-approve rows a person demoted in Roam's own moderation. A row is a candidate only if this profile
+uploaded it (`is_staged = 0`) and the target still holds it as `approved = false`. The counts name
 why a row still stays held: untagged, unassessed, score at or below 2, or flagged. `--max N` bounds a
 run.
 

@@ -986,6 +986,10 @@ async function cmdPromote(a) {
     console.log(`\nPromote${dryRun ? " (dry run - nothing is written)" : ""}`);
     console.log(`  uploaded rows   ${r.uploaded.toLocaleString()}`);
     console.log(`  held by target  ${r.held.toLocaleString()}`);
+    if (!r.held) {
+      console.log("  no held rows found in this data directory; rows uploaded elsewhere are not considered");
+      return;
+    }
     console.log(`  meet the gate   ${r.promoted.toLocaleString()}`);
     if (Object.values(r.skipped).some(Boolean)) {
       console.log(`  still held      untagged ${r.skipped.untagged}, unassessed ${r.skipped.unassessed}, score <= 2 ${r.skipped.lowScore}, flagged ${r.skipped.flagged}`);

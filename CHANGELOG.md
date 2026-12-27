@@ -17,6 +17,15 @@ once the desktop track ships — an unsigned Windows installer (see `CODE_SIGNIN
   16 px title bar and the 24 px taskbar button where a 7/96 stroke was a hairline. The master itself
   ships as `src/gui/icons/logo.svg` and is the document's first `rel="icon"`, so a browser tab gets
   the vector instead of a downscale of `icon-192`.
+- `skyhook promote [--dry-run] [--max N]` re-decides `approved` for rows an upload held back. The
+  upload writes such a row with `approved = false` and its upsert cannot flip it, so the row is
+  invisible to `roam()` until this runs; the only column it writes is `approved`, and it decides from
+  the target's own `url_tags` and `url_quality` with the same gate the upload applies. The candidate
+  set is the rows this data directory uploaded, deliberately: a target-wide sweep would also
+  re-approve rows a person demoted in moderation. It asks one request per row.
+- A config file can be named instead of replaced: `SKYHOOK_CONFIG` selects the file `loadConfig`
+  reads, between an explicit `file` and the root `skyhook.config.json`, so a second project in one
+  checkout keeps its own profile. `skyhook connect` writes the same file it read.
 
 ### Changed
 

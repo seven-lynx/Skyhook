@@ -363,16 +363,37 @@ async function uploadStagedUrls(sb, db, { dryRun = false }) {
   }
 
   let inserted = 0;
-  const BATCH = 500;
-  for (let i = 0; i < toInsert.length; i += BATCH) {
-    const batch = toInsert.slice(i, i + BATCH).map((r) => ({
+  // Approval is a decision, not a constant. A row Roam should not serve yet is uploaded with
+  // `approved = false` rather than dropped: the row and its tags survive for review, and the URL
+  // is in the dedupe index either way, so skipping it here would quietly lose it.
+  const tagCount = db.prepare("SELECT COUNT(*) AS c FROM local_url_tags WHERE url_id = ?");
+  const qualityOf = db.prepare("SELECT * FROM local_url_quality WHERE url_id = ?");
+  const qualityTable = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='local_url_quality'").get();
+  const approve = (r) => {
+    if (tagCount.get(r.id).c === 0) return false;             // never tagged
+    if (!qualityTable) return false;                           // never assessed
+    const q = qualityOf.get(r.id);
+    if (!q) return false;
+    if (q.quality_score <= 2) return false;
+    if (q.is_spam || q.is_parked || q.is_paywalled || q.is_thin || q.is_broken) return false;
+    return true;
+  };
+  let approvedCount = 0, heldCount = 0;
+  const rowsFor = (r) => {
+    const ok = approve(r);
+    if (ok) approvedCount++; else heldCount++;
+    return {
       id: r.id, url: r.url, title: r.title ?? null, description: r.description ?? null,
       og_image_url: r.og_image_url ?? null, category_id: r.category_id ?? null,
       subcategory_id: r.subcategory_id ?? null, source: r.source ?? "manual",
       language: r.language ?? "en", published_at: r.published_at ?? null,
       seeder_score: typeof r.seeder_score === "number" ? r.seeder_score : 0,
-      approved: true,
-    }));
+      approved: ok,
+    };
+  };
+  const BATCH = 500;
+  for (let i = 0; i < toInsert.length; i += BATCH) {
+    const batch = toInsert.slice(i, i + BATCH).map(rowsFor);
     if (!dryRun) {
       const { error } = await sb.from("urls").upsert(batch, { onConflict: "url", ignoreDuplicates: true });
       if (error) console.error(`  ❌ Insert error: ${error.message}`);
@@ -381,7 +402,7 @@ async function uploadStagedUrls(sb, db, { dryRun = false }) {
   }
 
   if (!dryRun) db.prepare("UPDATE urls SET is_staged = 0 WHERE is_staged = 1").run();
-  return { staged: staged.length, inserted, remapped, existing };
+  return { staged: staged.length, inserted, remapped, existing, approved: approvedCount, held: heldCount };
 }
 
 // ── 5. Upload local tags/attributes/quality → storage ───────────────────────
@@ -515,6 +536,7 @@ export async function uploadOffline({ config, dryRun = false, batchSize = 500 })
     console.log("Uploading staged URLs…");
     const urls = await uploadStagedUrls(sb, db, { dryRun });
     console.log(`  ${urls.staged.toLocaleString()} staged, ${urls.inserted.toLocaleString()} new, ${urls.existing.toLocaleString()} existing (${urls.remapped} remapped)`);
+    console.log(`  approved ${urls.approved.toLocaleString()}, held back (approved = false) ${urls.held.toLocaleString()}`);
 
     console.log("Uploading tags…");
     const tags = await uploadTagRows(sb, db, { batchSize, uploadSource, dryRun });

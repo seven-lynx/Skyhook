@@ -88,6 +88,10 @@ credential, and proves `.gitignore` still excludes the directory.
 
 ## Known gaps
 
+The upload's existence check matches on the exact `url` value and relies on the target's
+`UNIQUE(url)`; a row that differs only by a normalised form (a trailing slash, `www`, a tracking
+parameter) is invisible to it and reaches the target's own conflict rule instead.
+
 Found on the first end-to-end run against a real target (2026-12-27). "Fixed" means the fix is in
 this branch; "open" means it is recorded here and not yet changed.
 

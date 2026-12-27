@@ -17,7 +17,11 @@ import { meetsGate, parseMax, promoteHeld } from "../src/core/promote.js";
 const root = process.cwd();
 
 /** A chainable stub: select/in/eq, update/eq, resolved on await. */
-function sbStub({ heldUrls, tags = [{ id: "t1", slug: "cities" }], tagLinks = {}, quality = {}, failUpdateFor = null, updateTouches = 1, alreadyApproved = [] }) {
+function sbStub({
+  heldUrls, tags = [{ id: "t1", slug: "cities" }], tagLinks = {}, quality = {},
+  failUpdateFor = null, updateTouches = 1, alreadyApproved = [],
+  failTags = false, failTagLinksFor = null, failQualityFor = null,
+}) {
   const updates = [];
   return {
     updates,
@@ -45,9 +49,13 @@ function sbStub({ heldUrls, tags = [{ id: "t1", slug: "cities" }], tagLinks = {}
             const filtered = state.filters.approved === false ? rows.filter((id) => !alreadyApproved.includes(id)) : rows;
             return resolve({ data: filtered.map((id) => ({ id })), error: null });
           }
-          if (table === "tags") return resolve({ data: tags, error: null });
-          if (table === "url_tags") return resolve({ data: (tagLinks[state.filters.url_id] ?? []).map((tag_id) => ({ tag_id })), error: null });
+          if (table === "tags") return resolve({ data: failTags ? null : tags, error: failTags ? { message: "vocabulary read failed" } : null });
+          if (table === "url_tags") {
+            if (state.filters.url_id === failTagLinksFor) return resolve({ data: null, error: { message: "tag read failed" } });
+            return resolve({ data: (tagLinks[state.filters.url_id] ?? []).map((tag_id) => ({ tag_id })), error: null });
+          }
           if (table === "url_quality") {
+            if (state.filters.url_id === failQualityFor) return resolve({ data: null, error: { message: "quality read failed" } });
             const q = quality[state.filters.url_id];
             return resolve({ data: q ? [q] : [], error: null });
           }
@@ -216,5 +224,50 @@ test("6: the approved filter is applied, so a row the target already serves is n
   const r = await promoteHeld({ sb, db });
   assert.deepEqual({ held: r.held, promoted: r.promoted }, { held: 1, promoted: 1 });
   assert.deepEqual(sb.updates.map((u) => u.id), ["u1"], "the approved row was never touched");
+  db.close(); rmSync(db.dir, { recursive: true, force: true });
+});
+
+test("7: a vocabulary read error writes nothing", async () => {
+  const db = dbWith(["u1"]);
+  const sb = sbStub({ heldUrls: ["u1"], failTags: true, tagLinks: { u1: ["t1"] }, quality: { u1: { quality_score: 8 } } });
+  await assert.rejects(() => promoteHeld({ sb, db }), /Reading the tag vocabulary failed/);
+  assert.deepEqual(sb.updates, [], "nothing was written");
+  db.close(); rmSync(db.dir, { recursive: true, force: true });
+});
+
+test("7: a per-row tag read error writes nothing, because deciding precedes writing", async () => {
+  const db = dbWith(["u1", "u2"]);
+  const sb = sbStub({
+    heldUrls: ["u1", "u2"], failTagLinksFor: "u2",
+    tagLinks: { u1: ["t1"], u2: ["t1"] }, quality: { u1: { quality_score: 8 }, u2: { quality_score: 8 } },
+  });
+  await assert.rejects(() => promoteHeld({ sb, db }), /Reading tags for u2 failed/);
+  assert.deepEqual(sb.updates, [], "u1 was decided, not written");
+  db.close(); rmSync(db.dir, { recursive: true, force: true });
+});
+
+test("7: a per-row quality read error writes nothing", async () => {
+  const db = dbWith(["u1", "u2"]);
+  const sb = sbStub({
+    heldUrls: ["u1", "u2"], failQualityFor: "u1",
+    tagLinks: { u1: ["t1"], u2: ["t1"] }, quality: { u1: { quality_score: 8 }, u2: { quality_score: 8 } },
+  });
+  await assert.rejects(() => promoteHeld({ sb, db }), /Reading quality for u1 failed/);
+  assert.deepEqual(sb.updates, []);
+  db.close(); rmSync(db.dir, { recursive: true, force: true });
+});
+
+test("7: an update error stops at the written prefix and names it", async () => {
+  const db = dbWith(["u1", "u2", "u3"]);
+  const sb = sbStub({
+    heldUrls: ["u1", "u2", "u3"], failUpdateFor: "u2",
+    tagLinks: { u1: ["t1"], u2: ["t1"], u3: ["t1"] },
+    quality: { u1: { quality_score: 8 }, u2: { quality_score: 8 }, u3: { quality_score: 8 } },
+  });
+  await assert.rejects(() => promoteHeld({ sb, db }), (err) => {
+    assert.equal(err.promoted, 1);
+    assert.deepEqual(sb.updates.map((u) => u.id), ["u1"], "exactly the prefix before the failure");
+    return true;
+  });
   db.close(); rmSync(db.dir, { recursive: true, force: true });
 });

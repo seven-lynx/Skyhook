@@ -43,7 +43,10 @@ function fixture(name, lock, notices) {
 
 test("notices: the committed file matches package-lock.json", () => {
   const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
-  assert.equal(readFileSync(join(root, OUT), "utf8"), renderNotices(lock));
+  // Compare content, not line endings: a Windows checkout with core.autocrlf hands the file back
+  // as CRLF while the renderer emits LF, and that is the checkout, not a stale notices file.
+  const have = readFileSync(join(root, OUT), "utf8").split("\r\n").join("\n");
+  assert.equal(have, renderNotices(lock));
   assert.deepEqual(checkNotices(root), { ok: true, reason: `${OUT} matches package-lock.json` });
 });
 

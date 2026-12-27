@@ -1,5 +1,5 @@
-﻿/**
- * offline-pipeline.js â€” pull untagged/all URLs from storage into the offline DB
+/**
+ * offline-pipeline.js — pull untagged/all URLs from storage into the offline DB
  * and upload local tags/URLs back. (Migrated from Roam's export-db / export-untagged /
  * sync-existing / import-staged / upload-tagged / upload-tags scripts.)
  *
@@ -28,17 +28,16 @@ async function sbClient(config) {
 export function openOffline(config) {
   const p = config.pipeline?.offlineDb;
   if (!p) throw new Error("pipeline.offlineDb is not configured");
-  // A fresh data directory has no file, and a pull or an import into a file with no `urls` table
-  // is the first command a new profile runs. Refusing here is what made `skyhook pull` and
-  // `skyhook import-staged` both answer "run a full export first" on a directory that had never
-  // been exported - the export they asked for was the command being refused.
+  // A fresh data directory has no file: a pull or an import into one is the first command a new
+  // profile runs. Refusing here is what made `pull` and `import-staged` both answer "run a full
+  // export first" on a directory that had never been exported - the export being refused.
   const fresh = !existsSync(p);
   mkdirSync(dirname(p), { recursive: true });
   const db = new Database(p);
   db.pragma("journal_mode = WAL");
   if (fresh) {
     // Types matter: `approved = 1` and `inactive = 0` are integer comparisons, and a TEXT column
-    // holding '1.0' matches neither. Only the free-text fields are TEXT.
+    // holding '1.0' matches neither - the tag queue then answers "0 eligible" over a full DB.
     const TEXT_COLS = [
       "id", "url", "title", "description", "og_image_url", "category_id", "subcategory_id",
       "source", "language", "published_at", "created_at", "domain",
@@ -62,7 +61,7 @@ function stagedDir(config) {
   return config.stagedDir || join(config.dataDir || ".skyhook", "staged");
 }
 
-// â”€â”€ 1. Sync the "known URLs" dedup index â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── 1. Sync the "known URLs" dedup index ────────────────────────────────────
 async function syncKnownUrls(sb, config) {
   const path = knownDbPath(config);
   mkdirSync(dirname(path), { recursive: true });
@@ -107,7 +106,7 @@ async function syncKnownUrls(sb, config) {
   return { scanned, inserted };
 }
 
-// â”€â”€ 2. Pull URLs from storage â†’ offline DB â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── 2. Pull URLs from storage → offline DB ──────────────────────────────────
 const PULL_COLS = [
   "id", "url", "title", "description", "og_image_url", "category_id", "subcategory_id",
   "source", "language", "published_at", "seeder_score", "approved", "inactive",
@@ -116,7 +115,7 @@ const PULL_COLS = [
 
 async function pullUrls(sb, db, { force = false, max = null }) {
   if (!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='urls'").get()) {
-    throw new Error("'urls' table not found in offline DB â€” run a full export first.");
+    throw new Error("'urls' table not found in offline DB — run a full export first.");
   }
   const cols = db.prepare("PRAGMA table_info(urls)").all().map((c) => c.name);
   const insertCols = PULL_COLS.filter((c) => cols.includes(c));
@@ -133,8 +132,8 @@ async function pullUrls(sb, db, { force = false, max = null }) {
     }
   });
 
-  // A fresh offline DB has no tag tables yet - the worker creates them on its first pass. "Untagged
-  // only" with no table means every row is untagged, not a crash on the way to that answer.
+  // A fresh offline DB has no tag tables yet - the worker creates them on its first pass.
+  // "Untagged only" with no table means every row is untagged, not a crash on the way there.
   const hasTagTable = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='local_url_tags'").get();
   const taggedIds = new Set(hasTagTable ? db.prepare("SELECT url_id FROM local_url_tags").all().map((r) => r.url_id) : []);
   const existingIds = new Set(db.prepare("SELECT id FROM urls").all().map((r) => r.id));
@@ -163,7 +162,7 @@ async function pullUrls(sb, db, { force = false, max = null }) {
   return { fetched, inserted };
 }
 
-// â”€â”€ 3. Import staged seeder JSONL â†’ offline DB â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── 3. Import staged seeder JSONL → offline DB ──────────────────────────────
 function importStaged(db, config, knownDb) {
   const dir = stagedDir(config);
   if (!existsSync(dir)) return { files: 0, imported: 0, skipped: 0 };
@@ -286,10 +285,10 @@ export async function pullOffline({ config, force = false, max = null, indexOnly
 
   // The index is a full re-scan by primary key every time (urls.id is a random UUID, so a
   // cursor would miss inserts) and costs minutes on a large table. `--skip-index` is for the
-  // pulls that do not need it â€” a gap fill right after one, or a rerun that failed late.
+  // pulls that do not need it — a gap fill right after one, or a rerun that failed late.
   let known = { scanned: 0, inserted: 0 };
   if (!skipIndex) {
-    console.log("Syncing known-URLs indexâ€¦");
+    console.log("Syncing known-URLs index…");
     known = await syncKnownUrls(sb, config);
     console.log(`  ${known.scanned.toLocaleString()} scanned, ${known.inserted.toLocaleString()} new`);
   }
@@ -298,13 +297,13 @@ export async function pullOffline({ config, force = false, max = null, indexOnly
 
   const db = openOffline(config);
   try {
-    console.log(`${force ? "Full" : "Untagged"} pull from storageâ€¦`);
+    console.log(`${force ? "Full" : "Untagged"} pull from storage…`);
     const pulled = await pullUrls(sb, db, { force, max });
     console.log(`  fetched ${pulled.fetched.toLocaleString()}, inserted ${pulled.inserted.toLocaleString()}`);
 
-    console.log("Importing staged seeder URLsâ€¦");
+    console.log("Importing staged seeder URLs…");
     const kdb = new Database(knownDbPath(config));
-    // The staged import looks URLs up in `known_urls`, which only the index scan creates â€”
+    // The staged import looks URLs up in `known_urls`, which only the index scan creates —
     // so a `--skip-index` pull on a fresh data directory would throw "no such table".
     kdb.exec("CREATE TABLE IF NOT EXISTS known_urls (url TEXT PRIMARY KEY)");
     try { const imp = importStaged(db, config, kdb); console.log(`  ${imp.imported.toLocaleString()} imported, ${imp.skipped.toLocaleString()} skipped`); }
@@ -316,7 +315,7 @@ export async function pullOffline({ config, force = false, max = null, indexOnly
   }
 }
 
-// â”€â”€ 4. Upload staged URLs â†’ storage (remap local UUID â†’ production id) â”€â”€â”€â”€â”€
+// ── 4. Upload staged URLs → storage (remap local UUID → production id) ─────
 async function uploadStagedUrls(sb, db, { dryRun = false }) {
   const staged = db.prepare("SELECT * FROM urls WHERE is_staged = 1").all();
   if (!staged.length) return { staged: 0, inserted: 0, remapped: 0, existing: 0 };
@@ -334,8 +333,8 @@ async function uploadStagedUrls(sb, db, { dryRun = false }) {
   let existing = 0, remapped = 0;
   // One round trip per CHUNK, not per row: a 180k-row import otherwise spends
   // 180k queries before it inserts anything.
-  // 25, not 100: a `.in()` list of 100 long URLs builds a 10-13 KB query string, and the
-  // project answers it with a dropped connection while the same rows succeed in smaller groups.
+  // 25, not 100: a `.in()` list of 100 long URLs builds a 10-13 KB query string, and the project
+  // drops the connection on it while the same rows succeed in smaller groups.
   const CHUNK = 25;
   const idByUrl = new Map();
   // A dropped keep-alive socket is not a verdict about the rows: the same chunk succeeds on a
@@ -376,7 +375,7 @@ async function uploadStagedUrls(sb, db, { dryRun = false }) {
     }));
     if (!dryRun) {
       const { error } = await sb.from("urls").upsert(batch, { onConflict: "url", ignoreDuplicates: true });
-      if (error) console.error(`  âŒ Insert error: ${error.message}`);
+      if (error) console.error(`  ❌ Insert error: ${error.message}`);
     }
     inserted += batch.length;
   }
@@ -385,7 +384,7 @@ async function uploadStagedUrls(sb, db, { dryRun = false }) {
   return { staged: staged.length, inserted, remapped, existing };
 }
 
-// â”€â”€ 5. Upload local tags/attributes/quality â†’ storage â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── 5. Upload local tags/attributes/quality → storage ───────────────────────
 //
 // Every loop pages by a `rowid` keyset, not by `limit`/`offset`. The loop marks
 // the rows it just sent, so those rows leave the `synced = 0` predicate; an
@@ -423,7 +422,7 @@ export async function uploadTagRows(sb, db, { batchSize = 500, uploadSource = "l
       markSynced.push([r.url_id, r.tag_slug]);
     }
     if (resolved.length) {
-      // A dry run counts what it would send and writes nothing â€” the `synced`
+      // A dry run counts what it would send and writes nothing — the `synced`
       // mark included, so the same rows are still pending for the real run.
       if (!dryRun) {
         const { error } = await sb.from("url_tags").upsert(resolved, { onConflict: "url_id, tag_id" });
@@ -497,7 +496,7 @@ export async function uploadQualityRows(sb, db, { batchSize = 500, enums, droppe
   return { uploaded };
 }
 
-/** Upload: push staged URLs + local tags/attributes/quality â†’ storage. */
+/** Upload: push staged URLs + local tags/attributes/quality → storage. */
 export async function uploadOffline({ config, dryRun = false, batchSize = 500 }) {
   const sb = await sbClient(config);
   const db = openOffline(config);
@@ -508,24 +507,24 @@ export async function uploadOffline({ config, dryRun = false, batchSize = 500 })
       if (!cols.includes("synced")) db.exec(`ALTER TABLE ${table} ADD COLUMN synced INTEGER DEFAULT 0`);
     }
 
-    if (dryRun) console.log("Dry run â€” nothing is written; the counts report what a real upload would send.");
+    if (dryRun) console.log("Dry run — nothing is written; the counts report what a real upload would send.");
     const enums = enumTable(config);
     const uploadSource = config.tagging?.uploadSource || "llm";
     const dropped = {};
 
-    console.log("Uploading staged URLsâ€¦");
+    console.log("Uploading staged URLs…");
     const urls = await uploadStagedUrls(sb, db, { dryRun });
     console.log(`  ${urls.staged.toLocaleString()} staged, ${urls.inserted.toLocaleString()} new, ${urls.existing.toLocaleString()} existing (${urls.remapped} remapped)`);
 
-    console.log("Uploading tagsâ€¦");
+    console.log("Uploading tags…");
     const tags = await uploadTagRows(sb, db, { batchSize, uploadSource, dryRun });
     console.log(`  ${tags.uploaded.toLocaleString()} tags uploaded${tags.skipped ? ` (${tags.skipped} skipped: slug not in the target vocabulary)` : ""}`);
 
-    console.log("Uploading attributesâ€¦");
+    console.log("Uploading attributes…");
     const attrs = await uploadAttrRows(sb, db, { batchSize, enums, dropped, dryRun });
     console.log(`  ${attrs.uploaded.toLocaleString()} attributes uploaded`);
 
-    console.log("Uploading qualityâ€¦");
+    console.log("Uploading quality…");
     const quality = await uploadQualityRows(sb, db, { batchSize, enums, dropped, dryRun });
     console.log(`  ${quality.uploaded.toLocaleString()} quality assessments uploaded`);
 

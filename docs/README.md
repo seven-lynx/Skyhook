@@ -20,6 +20,7 @@ whole directory.
 | Choose a storage adapter, or map my table's columns | [`storage.md`](storage.md) | **contract** |
 | Understand the LLM tagging stage and its prompts | [`tagging.md`](tagging.md) | reference |
 | Tag offline against a local SQLite copy, then upload | [`pipeline.md`](pipeline.md) | guide |
+| Run a second feed from one checkout, in its own directory | [`roam-profile.md`](roam-profile.md) | guide |
 | Run a PC and a Pi as controller and worker | [`multi-node.md`](multi-node.md) | guide |
 | Build a client against the JSON API | [`api.md`](api.md) | **contract** |
 | Scaffold a project, or schedule it with systemd | [`deployment.md`](deployment.md) | guide |

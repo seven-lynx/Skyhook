@@ -52,6 +52,7 @@ const COMMANDS = [
   ["pull",       "Pull untagged (--force all, --index-only just the dedup index, --skip-index no index rescan) URLs from storage"],
   ["upload",     "Upload staged URLs + local tags/attributes/quality to storage"],
   ["promote",    "Approve held-back rows the target carries as approved=false (--dry-run, --max N); updates that column only"],
+  ["cull",       "Retire low-quality URLs: plan (read-only), apply (soft), restore, purge"],
   ["import-staged", "Import staged seeder JSONL into the offline DB (no Supabase round-trip)"],
   ["search",     "Full-text search the offline DB (FTS5 BM25; --rebuild, --limit N, --json)"],
   ["settings",   "View or toggle node settings (allowRemote, peers)"],
@@ -96,6 +97,7 @@ function helpFor(cmd) {
     sync:       "sync pull <peer-id>            (merge a peer's staged results locally)  |  sync peers (list peers)",
     push:       "push [--dry-run] [--source X] [--limit N]",
   promote:    "promote [--dry-run] [--max N]  (re-decide `approved` for held rows; that column only)",
+  cull:       "cull plan [--rules FILE] [--out FILE]  |  cull apply [--plan FILE] [--allow-large]  |  cull restore [--journal FILE]  |  cull purge [--soak-days N] [--confirm N]",
     tag:        "tag [--task KEY] [--model NAME] [--provider NAME] [--mode tag|retag-add|retag-replace] [--retry-failed] [--requeue-untagged] [--reask-no-tags] [--batch-size N] [--max N] [--min-tags N] [--tier N] [--model-source X] [--eject]",
     settings:   "settings                       (view)  |  settings allow-remote on|off",
     storage:    "storage                        (view)  |  storage test [--table T]",
@@ -1005,6 +1007,127 @@ async function cmdPromote(a) {
   }
 }
 
+// ---- cull (plan / apply / restore / purge) ------------------------------------------------------
+/**
+ * `cull` - retire low-quality rows of the offline DB.
+ *
+ * `plan` opens the DB read-only and writes the plan file; `apply` writes `inactive` + a journal;
+ * `restore` replays one; `purge` is the only hard delete, and it is dry by default. Every path is
+ * local, so no address, key or connection string is printed here.
+ */
+async function cmdCull(a) {
+  const c = getConfig();
+  const {
+    DEFAULT_RULES_FILE, applyPlan, buildPlan, cullDir, latestFile, loadPlanFile, loadRules,
+    purgeCulled, restoreJournal, stampOf, verifyPlan, writePlanFile,
+  } = await import("../src/core/cull.js");
+  const sub = a.find((x) => !x.startsWith("--")) ?? "";
+  const dir = cullDir(c);
+  const rulesFile = val(a, "--rules", c.cull?.rulesFile ?? DEFAULT_RULES_FILE);
+  const dbFile = c.pipeline?.offlineDb;
+  if (!dbFile) {
+    console.error("cull: pipeline.offlineDb is not configured");
+    process.exitCode = 1;
+    return;
+  }
+
+  let Database;
+  let db = null;
+  try {
+    Database = (await import("better-sqlite3")).default;
+    if (sub === "plan") {
+      const { rules, hash, path } = loadRules(rulesFile);
+      db = new Database(dbFile, { readonly: true });
+      const plan = buildPlan({ db, rules, rulesFile: path });
+      const out = val(a, "--out", null);
+      let planPath;
+      if (out) {
+        planPath = resolve(out);
+        mkdirSync(dirname(planPath), { recursive: true });
+        writeFileSync(planPath, `${JSON.stringify(plan, null, 2)}\n`);
+      } else {
+        planPath = writePlanFile({ plan, dir });
+      }
+      const pct = plan.tierA.percent;
+      const top = Object.entries(plan.bySource).slice(0, 10);
+      console.log("\nCull plan (read-only)");
+      console.log(`  rules          ${hash.slice(0, 12)}  ${path}`);
+      console.log(`  database       ${plan.database.quality} over ${plan.database.urls}`);
+      console.log(`  table          ${plan.table.rows.toLocaleString()} rows, ${plan.table.inScope.toLocaleString()} in scope, ${plan.table.alreadyInactive.toLocaleString()} already inactive, ${plan.table.staged.toLocaleString()} staged (left alone)`);
+      console.log(`  no quality     ${plan.table.noQualityRows.toLocaleString()} rows kept (protected: never assessed)`);
+      console.log(`  tier A         ${plan.tierA.matched.toLocaleString()} matched, ${plan.tierA.protected.toLocaleString()} protected by user data, ${plan.tierA.candidates.toLocaleString()} to cull (${pct}%)`);
+      console.log(`  per rule       ${Object.entries(plan.rulesCounts).map(([k, v]) => `${k} ${v.toLocaleString()}`).join(" | ")}`);
+      console.log(`  overlap        ${Object.entries(plan.overlap).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k} ${v.toLocaleString()}`).join(" | ") || "(none)"}`);
+      console.log(`  sources        ${top.map(([k, v]) => `${k} ${v.toLocaleString()}`).join(" | ") || "(none)"}`);
+      console.log(`  protected      ${Object.entries(plan.protected.tierA.byReason).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(" | ") || "(none)"}`);
+      console.log(`  samples        ${plan.samples.score_at_most.length} per rule in the plan file`);
+      console.log(`  plan           ${planPath}`);
+      console.log(`  plan hash      ${plan.planHash}`);
+      return;
+    }
+
+    if (sub === "apply") {
+      const { rules, hash, path } = loadRules(rulesFile);
+      const planPath = val(a, "--plan", null) ?? latestFile(dir, "plan-", ".json");
+      const plan = loadPlanFile(planPath);
+      verifyPlan(plan);
+      const journalPath = val(a, "--journal", null) ?? join(dir, `journal-${stampOf(new Date())}.jsonl`);
+      db = new Database(dbFile);
+      db.pragma("journal_mode = WAL");
+      console.log("\nCull apply (soft only)");
+      console.log(`  rules          ${hash.slice(0, 12)}  ${path}`);
+      console.log(`  plan           ${planPath}`);
+      const result = applyPlan({
+        db, plan, rules, journalPath, allowLarge: has(a, "--allow-large"), log: (line) => console.log(line),
+      });
+      console.log(`  journal        ${result.journalPath}`);
+      if (result.addedInactiveSince) console.log("  schema         added urls.inactive_since (it did not exist)");
+      return;
+    }
+
+    if (sub === "restore") {
+      const journalPath = val(a, "--journal", null) ?? latestFile(dir, "journal-", ".jsonl");
+      db = new Database(dbFile);
+      db.pragma("journal_mode = WAL");
+      console.log("\nCull restore");
+      const result = restoreJournal({ db, journalPath, log: (line) => console.log(line) });
+      console.log(`  journal        ${journalPath}`);
+      console.log(`  rules hash     ${result.header.rulesHash?.slice(0, 12) ?? "(none)"}`);
+      return;
+    }
+
+    if (sub === "purge") {
+      const { rules } = loadRules(rulesFile);
+      const soakRaw = val(a, "--soak-days", String(rules.limits.soakDays));
+      const soakDays = Number(soakRaw);
+      if (!Number.isInteger(soakDays) || soakDays < 0) {
+        throw new Error(`--soak-days must be a whole number of days (got "${soakRaw}")`);
+      }
+      const confirm = val(a, "--confirm", null);
+      const dryRun = has(a, "--dry-run") || confirm == null;
+      const journalPath = dryRun ? null : (val(a, "--journal", null) ?? join(dir, `purge-${stampOf(new Date())}.jsonl`));
+      db = new Database(dbFile);
+      db.pragma("journal_mode = WAL");
+      console.log("\nCull purge (hard delete after the soak)");
+      const result = purgeCulled({
+        db, rules, soakDays, confirm: dryRun ? null : confirm, journalPath, log: (line) => console.log(line),
+      });
+      const top = Object.entries(result.bySource).slice(0, 10);
+      if (top.length) console.log(`  sources        ${top.map(([k, v]) => `${k} ${v.toLocaleString()}`).join(" | ")}`);
+      if (result.journalPath) console.log(`  journal        ${result.journalPath}`);
+      return;
+    }
+
+    console.error("cull: use `cull plan`, `cull apply`, `cull restore` or `cull purge`");
+    process.exitCode = 2;
+  } catch (err) {
+    console.error(`cull: ${err.message}`);
+    process.exitCode = 1;
+  } finally {
+    try { db?.close(); } catch { /* already closed */ }
+  }
+}
+
 // Full-text search over the offline DB (FTS5 BM25; lexical first, no vector dependency).
 async function cmdSearch(a) {
   const c = getConfig();
@@ -1121,6 +1244,7 @@ case "backup": await cmdBackup(args); break;
     case "pull": await cmdPull(args); break;
     case "upload": await cmdUpload(args); break;
     case "promote": await cmdPromote(args); break;
+    case "cull": await cmdCull(args); break;
   case "import-staged": await cmdImportStaged(args); break;
     case "search": await cmdSearch(args); break;
     case "settings": cmdSettings(args); break;

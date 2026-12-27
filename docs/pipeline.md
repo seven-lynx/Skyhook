@@ -214,3 +214,71 @@ that exposes job *editing* would be handing a command to an unauthenticated call
 it is out of scope.
 A key name alone is not enough - a custom key must satisfy one of those two.
 
+## Culling low-quality URLs
+
+`cull` retires rows the quality pass already judged: tier A only, no page a person has touched, and
+nothing it was never able to assess. It reads and writes `pipeline.offlineDb` - never the storage
+target - and a plan is read-only by construction.
+
+The policy is a file, `config/cull-rules.json` unless `cull.rulesFile` (or `--rules`) names another:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `tierA.scoreAtMost` | `2` | `quality_score` at or below this is tier A |
+| `tierA.flags` | `is_spam`, `is_parked`, `is_broken` | any one of these is tier A; `is_thin` is not accepted |
+| `protect.userTables` | `ratings`, `saved_urls`, `collection_items`, `shared_urls`, `url_reports` | a row here is never culled |
+| `protect.noQualityRow` | `true` | a row with no quality row is kept |
+| `qualityTables` | `local_url_quality`, `url_quality` | the first table that exists is used; neither is a refusal |
+| `limits.maxPercent` | `12` | `apply` refuses a plan above this share of the table without `--allow-large` |
+| `limits.batchSize` | `500` | rows per journaled batch |
+| `limits.soakDays` | `30` | `purge` refuses a row younger than this |
+| `limits.samplesPerRule` | `50` | sample rows per rule in the plan file |
+
+```bash
+# 1. Decide. Read-only; writes a plan file under .skyhook/cull/ (or `cull.dir`).
+skyhook cull plan                 # prints counts per rule, overlap, per source, protected
+skyhook cull plan --out plan.json # a named file
+
+# 2. Soft-cull. Sets inactive = 1 and inactive_since on each row.
+skyhook cull apply                # uses the newest plan file, verified by its hash
+skyhook cull apply --allow-large  # accept a plan over 12 percent of the table
+
+# 3. Undo the last apply.
+skyhook cull restore              # replays the newest journal
+
+# 4. Hard delete only after the soak. Dry by default.
+skyhook cull purge                        # prints what would go
+skyhook cull purge --confirm 77387        # the typed count from the dry run
+```
+
+The **plan file** carries a hash of the rules, a hash over the sorted row ids (`rowIdsHash`), and a
+`planHash` over both; `apply` recomputes all three and refuses a file that does not match, a plan
+made under different rules, and a plan over `limits.maxPercent` without `--allow-large`. It also
+re-decides the live set, so a row that gained a rating, a save, a collection, a share or a report
+since the plan is skipped and counted.
+
+**Apply is soft only.** For each batch it appends the prior `inactive` / `inactive_since` values to
+the run journal and `fsync`s it before the `UPDATE`; then it updates the rows and re-counts
+`inactive` before and after. The journal (`.skyhook/cull/journal-<stamp>.jsonl`) is the restore
+source and refuses to overwrite an existing file. When the local `urls` table predates
+`inactive_since`, `apply` adds the column once and says so - that is the only schema change, and
+`plan` never makes it.
+
+**Purge is the only hard delete.** Its dry run prints the eligible count; the real run requires
+`--confirm <that exact count>`, deletes only rows still `inactive = 1`, past `--soak-days`
+(`inactive_since`), and still unprotected. A row with no `inactive_since` cannot prove its soak and
+is never eligible. Each batch is journaled to `.skyhook/cull/purge-<stamp>.jsonl` before the
+`DELETE`.
+
+To put the first two on the GUI's pipeline page, declare them in the owner's `pipeline.jobs`
+(`apply` is the dangerous one; `plan` reads only):
+
+```jsonc
+"cull-plan":  { "label": "Cull plan (read-only)", "command": ["node_modules/skyhook/bin/skyhook.js", "cull", "plan"] },
+"cull-apply": { "label": "Cull apply (soft)", "command": ["node_modules/skyhook/bin/skyhook.js", "cull", "apply"], "danger": true }
+```
+
+A config-declared job with no status-script counterpart is listed on the pipeline page with an
+`idle` / `running` dot; a **card action** (the button itself) still comes from `pipeline.status`, so
+the desktop status script draws the two buttons and the job map supplies the commands.
+

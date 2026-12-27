@@ -146,6 +146,9 @@ const DEFAULTS = {
     knownUrlsDb: null, // local SQLite dedup index of production URLs
     jobs: {},       // { key: { label, command: [script, ...args], danger? } }
   },
+  // `cull` retires low-quality URLs from the offline DB. The rules file is the policy (tier A only,
+  // user data protected); `dir` holds plans and journals, and defaults to `<dataDir>/cull`.
+  cull: { rulesFile: null, dir: null },
 };
 
 let _config = null;

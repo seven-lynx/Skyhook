@@ -87,6 +87,18 @@ export function pipelineStatus() {
   const running = listRunning().map((r) => r.source);
   if (Array.isArray(base.jobs)) {
     base.jobs = base.jobs.map((j) => ({ ...j, status: running.includes(j.key) ? "running" : j.status }));
+    // A job declared in `pipeline.jobs` is a button the config already decided to offer; the status
+    // script may not know it (it is a separate process with no config access). Listing it here is
+    // what puts a `cull plan` / `cull apply` entry on the pipeline page without editing that script.
+    for (const [key, job] of Object.entries(cfg.jobs ?? {})) {
+      if (base.jobs.some((j) => j.key === key)) continue;
+      base.jobs.push({
+        key,
+        label: job?.label ?? key,
+        status: running.includes(key) ? "running" : "idle",
+        danger: job?.danger === true,
+      });
+    }
   }
   const stale = indexAgeCheck(cfg);
   if (stale) {

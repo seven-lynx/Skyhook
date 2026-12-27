@@ -177,8 +177,8 @@ whole `.skyhook/` directory resets all runtime state.
 ## 5. Command reference
 
 Entry point is `node bin/skyhook.js <command>` (also `skyhook` via the
-package.json `bin` entry). The CLI command array has 30 entries, including the
-`status` alias for `list` and `help` (`COMMANDS` in bin/skyhook.js:34-65).
+package.json `bin` entry). The CLI command array has 31 entries, including the
+`status` alias for `list` and `help` (`COMMANDS` in bin/skyhook.js:34-66).
 
 | Command | Syntax and flags |
 |---|---|
@@ -200,6 +200,7 @@ package.json `bin` entry). The CLI command array has 30 entries, including the
 | pull | `pull [--force] [--max N] [--index-only] [--skip-index]` |
 | upload | `upload [--dry-run]` |
 | promote | `promote [--dry-run] [--max N]` (re-decide `approved` for rows the upload held back; writes that column only) |
+| cull | `cull plan [--rules FILE] [--out FILE]` \| `cull apply [--plan FILE] [--allow-large]` \| `cull restore [--journal FILE]` \| `cull purge [--soak-days N] [--confirm N]` |
 | import-staged | `import-staged` (no flags) |
 | search | `search <query> [--limit N] [--rebuild] [--json]` (FTS5 BM25 over the offline DB; `--rebuild` refreshes the index) |
 | settings | `settings` (view) \| `settings allow-remote on\|off` |
@@ -234,7 +235,8 @@ doesnotexist` and returned exit code 2; `--help` returned 0.
 errors, refusals, and warnings go to stderr.
 
 **Dry-run verbs:** `run-due`, `push`, `backup`, `emit-timer`, `upload`, and
-`connect` all accept `--dry-run`; `storage test` is read-only by design.
+`connect` all accept `--dry-run`; `cull purge` is dry until `--confirm` names the
+eligible count; `cull plan` and `storage test` are read-only by design.
 
 **Idempotence:** staging is idempotent by URL (seed.js `stageUrls`); `connect`
 is a no-op on re-run; `push` dedups on the conflict key.

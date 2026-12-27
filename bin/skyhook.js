@@ -53,6 +53,7 @@ const COMMANDS = [
   ["upload",     "Upload staged URLs + local tags/attributes/quality to storage"],
   ["promote",    "Approve held-back rows the target carries as approved=false (--dry-run, --max N); updates that column only"],
   ["cull",       "Retire low-quality URLs: plan (read-only), apply (soft), restore, purge"],
+  ["reverify",   "Re-check URL liveness with HEAD then a ranged GET (read-only, no writes)"],
   ["import-staged", "Import staged seeder JSONL into the offline DB (no Supabase round-trip)"],
   ["search",     "Full-text search the offline DB (FTS5 BM25; --rebuild, --limit N, --json)"],
   ["settings",   "View or toggle node settings (allowRemote, peers)"],
@@ -98,6 +99,7 @@ function helpFor(cmd) {
     push:       "push [--dry-run] [--source X] [--limit N]",
   promote:    "promote [--dry-run] [--max N]  (re-decide `approved` for held rows; that column only)",
   cull:       "cull plan [--rules FILE] [--out FILE]  |  cull apply [--plan FILE] [--allow-large]  |  cull restore [--journal FILE]  |  cull purge [--soak-days N] [--confirm N]",
+  reverify:   "reverify [--tier-a] [--flag broken|parked|spam|score] [--source S] [--from FILE] [--sample N] [--seed N] [--all] [--concurrency N] [--timeout MS] [--user-agent UA] [--out FILE] [--json]",
     tag:        "tag [--task KEY] [--model NAME] [--provider NAME] [--mode tag|retag-add|retag-replace] [--retry-failed] [--requeue-untagged] [--reask-no-tags] [--batch-size N] [--max N] [--min-tags N] [--tier N] [--model-source X] [--eject]",
     settings:   "settings                       (view)  |  settings allow-remote on|off",
     storage:    "storage                        (view)  |  storage test [--table T]",
@@ -1128,6 +1130,181 @@ async function cmdCull(a) {
   }
 }
 
+// ---- reverify (read-only liveness) --------------------------------------------------------------
+/**
+ * `reverify` - measure whether a URL set is alive, without changing anything.
+ *
+ * The selected rows come from `pipeline.offlineDb` opened read-only (or from `--from FILE`), and the
+ * only file written is the one `--out` names. No storage client is constructed, so there is no path
+ * from here to the production table.
+ */
+async function cmdReverify(a) {
+  const c = getConfig();
+  const {
+    BROWSER_UA, FLAG_CHOICES, clampInt, rowsFromFile, rowsHash, sampleRows, selectRows,
+    summarize, runProbes, wilson,
+  } = await import("../src/core/reverify.js");
+  const { normalizeRules } = await import("../src/core/cull.js");
+
+  const source = val(a, "--source", null);
+  const flag = val(a, "--flag", null);
+  const from = val(a, "--from", null);
+  const tierA = has(a, "--tier-a");
+  const chosen = [source, flag, from, tierA].filter((x) => x !== null && x !== false).length;
+  if (chosen > 1) {
+    console.error("reverify: choose one selection: --tier-a, --flag, --source or --from");
+    process.exitCode = 2;
+    return;
+  }
+  if (flag && !FLAG_CHOICES.includes(flag)) {
+    console.error(`reverify: --flag may name ${FLAG_CHOICES.join(", ")} (got "${flag}")`);
+    process.exitCode = 2;
+    return;
+  }
+  const mode = from ? "from" : source ? "source" : flag ? "flag" : "tierA";
+  const rules = normalizeRules({});
+
+  const sampleArg = val(a, "--sample", null);
+  const all = has(a, "--all");
+  if (all && sampleArg != null) {
+    console.error("reverify: --all and --sample are exclusive");
+    process.exitCode = 2;
+    return;
+  }
+  let sample = null;
+  try {
+    if (sampleArg != null) sample = clampInt(sampleArg, null, "--sample", 1, 1000000);
+    else if (!all) sample = 100;
+  } catch (err) {
+    console.error(`reverify: ${err.message}`);
+    process.exitCode = 2;
+    return;
+  }
+  const seed = clampInt(val(a, "--seed", "0"), 0, "--seed", 0, 2147483647);
+  const timeoutMs = clampInt(val(a, "--timeout", "10000"), 10000, "--timeout", 500, 60000);
+  const concurrency = clampInt(val(a, "--concurrency", "4"), 4, "--concurrency", 1, 16);
+  const userAgent = val(a, "--user-agent", BROWSER_UA);
+  const out = val(a, "--out", null);
+
+  let candidates;
+  let db = null;
+  try {
+    if (mode === "from") {
+      candidates = rowsFromFile(resolve(from));
+    } else {
+      const dbFile = c.pipeline?.offlineDb;
+      if (!dbFile) throw new Error("pipeline.offlineDb is not configured");
+      const Database = (await import("better-sqlite3")).default;
+      db = new Database(dbFile, { readonly: true });
+      candidates = selectRows({ db, rules, mode, source, flag });
+    }
+  } catch (err) {
+    try { db?.close(); } catch { /* already closed */ }
+    console.error(`reverify: ${err.message}`);
+    process.exitCode = 1;
+    return;
+  }
+
+  const selected = sampleRows(candidates, { size: sample, seed });
+  if (!selected.length) {
+    try { db?.close(); } catch { /* already closed */ }
+    console.error("reverify: the selection is empty");
+    process.exitCode = 1;
+    return;
+  }
+
+  const selectionLabel = mode === "from"
+    ? `file ${from}`
+    : mode === "source"
+      ? `source ${source}`
+      : mode === "flag"
+        ? `tier A flag ${flag}`
+        : "tier A (cull candidates)";
+  const sampledLabel = sample == null || sample >= candidates.length
+    ? `all ${candidates.length.toLocaleString()}`
+    : `sampled ${selected.length.toLocaleString()} of ${candidates.length.toLocaleString()} (seed ${seed})`;
+
+  const startedAt = new Date().toISOString();
+  const started = Date.now();
+  const results = await runProbes(selected, {
+    concurrency,
+    timeoutMs,
+    userAgent,
+    onEach: (row, done, total) => {
+      if (done % 50 === 0 || done === total) process.stderr.write(`  probed ${done}/${total}\n`);
+    },
+  });
+  try { db?.close(); } catch { /* already closed */ }
+  const finishedAt = new Date().toISOString();
+  const summary = summarize(results, { scoreAtMost: rules.tierA.scoreAtMost });
+  const report = {
+    kind: "skyhook-reverify",
+    version: 1,
+    startedAt,
+    finishedAt,
+    selection: {
+      mode,
+      source: source ?? null,
+      flag: flag ?? null,
+      file: from ? resolve(from) : null,
+      candidates: candidates.length,
+      sample: sample == null || sample >= candidates.length ? null : sample,
+      seed,
+      selected: selected.length,
+      rowsHash: rowsHash(selected),
+    },
+    probe: { userAgent, timeoutMs, concurrency, maxBytes: 1024, method: "HEAD then ranged GET" },
+    ...summary,
+    rows: results.map((row) => ({
+      id: row.id,
+      url: row.url,
+      title: row.title,
+      source: row.source,
+      score: row.score,
+      flags: row.flags,
+      verdict: row.verdict,
+      finalStatus: row.finalStatus,
+      finalMethod: row.finalMethod,
+      headStatus: row.headStatus,
+      headError: row.headError,
+      getStatus: row.getStatus,
+      getError: row.getError,
+      at: row.at,
+      elapsedMs: row.elapsedMs,
+    })),
+  };
+
+  let wrote = null;
+  if (out) {
+    const path = resolve(out);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `${JSON.stringify(report, null, 2)}\n`);
+    wrote = path;
+  }
+
+  if (has(a, "--json")) {
+    console.log(JSON.stringify({ ...report, rows: undefined, wrote }, null, 2));
+  } else {
+    const pct = (k, n) => (n ? `${((100 * k) / n).toFixed(1)}%` : "n/a");
+    const t = summary.totals;
+    const decidable = t.alive + t.blocked + t.dead;
+    const ci = wilson(t.alive, t.total);
+    console.log("\nReverify (read-only)");
+    console.log(`  selection      ${selectionLabel}, ${sampledLabel}`);
+    console.log(`  probe          HEAD then GET range 0-1023, ${concurrency} at a time, timeout ${timeoutMs}ms`);
+    console.log(`  verdicts       alive ${t.alive.toLocaleString()} | blocked ${t.blocked.toLocaleString()} | dead ${t.dead.toLocaleString()} | unknown ${t.unknown.toLocaleString()} (of ${t.total.toLocaleString()})`);
+    console.log(`  shares         alive ${pct(t.alive, t.total)} of all, ${pct(t.alive, decidable)} of decidable; alive 95% CI ${(100 * ci.low).toFixed(1)}-${(100 * ci.high).toFixed(1)}%`);
+    const flagLine = Object.entries(summary.byFlag)
+      .filter(([, v]) => v.total)
+      .map(([k, v]) => `${k.replace(/^is_/, "")} ${v.total.toLocaleString()}: alive ${v.alive} | blocked ${v.blocked} | dead ${v.dead} | unknown ${v.unknown}`);
+    console.log(`  per flag       ${flagLine.join("  ||  ") || "(none)"}`);
+    const statusLine = Object.entries(summary.byStatus).sort((a, b) => Number(a[0]) - Number(b[0])).map(([k, v]) => `${k} ${v.toLocaleString()}`);
+    console.log(`  final status   ${statusLine.join(" | ") || "(none)"}`);
+    console.log(`  elapsed        ${((Date.now() - started) / 1000).toFixed(1)}s`);
+    if (wrote) console.log(`  wrote          ${wrote}`);
+  }
+}
+
 // Full-text search over the offline DB (FTS5 BM25; lexical first, no vector dependency).
 async function cmdSearch(a) {
   const c = getConfig();
@@ -1245,6 +1422,7 @@ case "backup": await cmdBackup(args); break;
     case "upload": await cmdUpload(args); break;
     case "promote": await cmdPromote(args); break;
     case "cull": await cmdCull(args); break;
+    case "reverify": await cmdReverify(args); break;
   case "import-staged": await cmdImportStaged(args); break;
     case "search": await cmdSearch(args); break;
     case "settings": cmdSettings(args); break;

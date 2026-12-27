@@ -178,3 +178,66 @@ test("M3: the payload for an untagged row carries approved false", async () => {
   db.close();
   rmSync(dir, { recursive: true, force: true });
 });
+
+/** A fixture with the tag/quality tables and one row per spec. */
+function stagedFixture(name, specs) {
+  const dir = join(root, ".tmp-upload-" + name);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const db = new Database(join(dir, "offline.db"));
+  db.exec("CREATE TABLE urls (id TEXT PRIMARY KEY, title TEXT, url TEXT, original_url TEXT, is_staged INTEGER DEFAULT 0)");
+  db.exec("CREATE TABLE local_url_tags (url_id TEXT, tag_slug TEXT, confidence REAL, source TEXT, synced INTEGER DEFAULT 0)");
+  db.exec("CREATE TABLE local_url_quality (url_id TEXT, quality_score INTEGER, is_parked INTEGER DEFAULT 0, is_spam INTEGER DEFAULT 0, is_paywalled INTEGER DEFAULT 0, is_thin INTEGER DEFAULT 0, is_broken INTEGER DEFAULT 0, synced INTEGER DEFAULT 0)");
+  for (const s of specs) {
+    db.prepare("INSERT INTO urls (id, title, url, original_url, is_staged) VALUES (?, ?, ?, ?, 1)").run(s.id, s.id, s.url ?? `https://a.example/${s.id}`, s.url ?? `https://a.example/${s.id}`);
+    for (const slug of s.tags ?? []) db.prepare("INSERT INTO local_url_tags (url_id, tag_slug, confidence, source) VALUES (?, ?, ?, ?)").run(s.id, slug, 0.9, "llm");
+    if (s.score !== undefined) db.prepare("INSERT INTO local_url_quality (url_id, quality_score, is_spam, is_parked, is_paywalled, is_thin, is_broken) VALUES (?, ?, ?, ?, ?, ?, ?)").run(s.id, s.score, s.is_spam ?? 0, s.is_parked ?? 0, s.is_paywalled ?? 0, s.is_thin ?? 0, s.is_broken ?? 0);
+  }
+  return db;
+}
+
+test("M4a: a rejected batch throws and leaves every row staged", async () => {
+  const db = stagedFixture("m4a", [{ id: "r1", tags: ["cities"], score: 8 }]);
+  const sb = sbStub({ failUpsert: 1 });
+  await assert.rejects(() => uploadStagedUrls(sb, db, {}), /insert batch\(es\) were rejected|Insert error|rejected/);
+  assert.equal(db.prepare("SELECT is_staged FROM urls WHERE id = 'r1'").get().is_staged, 1, "still staged, so a rerun sends it");
+  db.close();
+});
+
+test("M4b: the approval gate holds untagged, unassessed, low-score and flagged rows", async () => {
+  const db = stagedFixture("m4b", [
+    { id: "clean", tags: ["cities"], score: 8 },
+    { id: "untagged", tags: [], score: 8 },
+    { id: "unassessed", tags: ["cities"] },
+    { id: "low", tags: ["cities"], score: 2 },
+    { id: "spam", tags: ["cities"], score: 8, is_spam: 1 },
+    { id: "thin", tags: ["cities"], score: 8, is_thin: 1 },
+  ]);
+  const sb = sbStub();
+  const result = await uploadStagedUrls(sb, db, {});
+  assert.deepEqual({ approved: result.approved, held: result.held }, { approved: 1, held: 5 });
+  const byId = Object.fromEntries(sb.upserts.flatMap((u) => u.rows).map((r) => [r.id, r.approved]));
+  assert.equal(byId.clean, true);
+  for (const id of ["untagged", "unassessed", "low", "spam", "thin"]) assert.equal(byId[id], false, `${id} must be held`);
+  db.close();
+});
+
+test("M4c: two local slugs that resolve to one target tag send one row", async () => {
+  const db = fixture("m4c");
+  db.prepare("INSERT INTO local_url_tags (url_id, tag_slug, confidence, source) VALUES (?, ?, ?, ?)").run("u1", "city", 0.4, "llm");
+  const sb = sbStub({ tags: [{ id: "tag-1", slug: "cities" }, { id: "tag-1", slug: "city" }] });
+  const result = await uploadTagRows(sb, db, {});
+  assert.equal(result.uploaded, 1, "one row, not two");
+  assert.equal(sb.upserts[0].rows.length, 1);
+  assert.equal(sb.upserts[0].rows[0].confidence, 0.9, "the higher confidence wins");
+  db.close();
+});
+
+test("M4d: a chunk whose retries are exhausted aborts before any insert", async () => {
+  const db = stagedFixture("m4d", [{ id: "r1", tags: ["cities"], score: 8 }]);
+  const sb = sbStub({ failIn: 3 });
+  await assert.rejects(() => uploadStagedUrls(sb, db, {}), /Existence check failed/);
+  assert.deepEqual(sb.upserts, [], "no insert reached storage");
+  assert.equal(db.prepare("SELECT is_staged FROM urls WHERE id = 'r1'").get().is_staged, 1);
+  db.close();
+});

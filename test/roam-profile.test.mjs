@@ -91,6 +91,7 @@ test("the runner sets SKYHOOK_CONFIG and reads the env file by name, never a val
     assert.equal(printed.status, 0, printed.stderr);
     assert.match(printed.stdout, /config\s+.*\.skyhook[\\/]roam[\\/]profile\.json/);
     assert.match(printed.stdout, /SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY/);
+    assert.match(printed.stdout, /child\s+SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SKYHOOK_CONFIG/, "only the credentials cross into the child");
     assert.ok(!printed.stdout.includes("example-value-only"), "the value is never printed");
 
     const noConfig = run(["storage", "test"]);

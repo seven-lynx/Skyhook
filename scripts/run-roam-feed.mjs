@@ -65,6 +65,7 @@ if (print) {
   console.log(`  config   ${configFile}${configExists ? "" : "  (missing)"}`);
   console.log(`  env      ${envFile}${envExists ? "" : "  (missing)"}`);
   console.log(`  vars     ${REQUIRED.join(", ")}  ->  ${supplied.length ? supplied.join(", ") : "none set"}`);
+  console.log(`  child    ${[...REQUIRED, "SKYHOOK_CONFIG"].join(", ")}  (only these leave this file)`);
   console.log(`  command  node bin/skyhook.js ${argv.join(" ") || "<verb>"}`);
   process.exit(0);
 }
@@ -86,7 +87,11 @@ if (missing.length) {
   process.exit(1);
 }
 
-const childEnv = { ...env, ...process.env, SKYHOOK_CONFIG: configFile };
+// Only the two credentials cross into the child. A project's `.env` is a file about that project,
+// and copying it wholesale into another program's environment hands over every key it holds - a
+// database password, an API token for a different service - for no reason this runner can name.
+const childEnv = { ...process.env, SKYHOOK_CONFIG: configFile };
+for (const key of REQUIRED) if (env[key]) childEnv[key] = env[key];
 if (!argv.length) {
   console.error("roam profile: no verb given (try: storage test, run <seeder>, pull, tag, upload --dry-run)");
   process.exit(1);

@@ -199,6 +199,7 @@ package.json `bin` entry). The CLI command array has 29 entries, including the
 | tag | `tag [--task KEY] [--model NAME] [--provider NAME] [--mode tag\|retag-add\|retag-replace] [--retry-failed] [--requeue-untagged] [--reask-no-tags] [--batch-size N] [--max N] [--min-tags N] [--tier N] [--model-source X] [--eject]` |
 | pull | `pull [--force] [--max N] [--index-only] [--skip-index]` |
 | upload | `upload [--dry-run]` |
+| promote | `promote [--dry-run] [--max N]` (re-decide `approved` for rows the upload held back; writes that column only) |
 | import-staged | `import-staged` (no flags) |
 | search | `search <query> [--limit N] [--rebuild] [--json]` (FTS5 BM25 over the offline DB; `--rebuild` refreshes the index) |
 | settings | `settings` (view) \| `settings allow-remote on\|off` |

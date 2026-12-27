@@ -104,6 +104,15 @@ test("the runner sets SKYHOOK_CONFIG and reads the env file by name, never a val
     });
     assert.equal(noEnv.status, 1, "a missing env file is refused");
     assert.match(noEnv.stderr, /SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY/);
+
+    // The spawn path itself: a real verb, the child's own output, the exit code it returned.
+    writeFileSync(join(tmp, "profile.json"), JSON.stringify({ name: "t" }) + "\n");
+    const child = spawnSync(process.execPath, [runnerFile, "list"], {
+      cwd: tmp, encoding: "utf8", timeout: 60_000,
+      env: { ...process.env, ROAM_ENV_FILE: envFile, SKYHOOK_CONFIG: join(tmp, "profile.json") },
+    });
+    assert.equal(child.status, 0, child.stderr);
+    assert.match(child.stdout, /Seeders: \d+ shown/, "the child ran bin/skyhook.js and its output reached us");
   } finally {
     rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }

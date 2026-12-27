@@ -17,7 +17,7 @@ import { meetsGate, parseMax, promoteHeld } from "../src/core/promote.js";
 const root = process.cwd();
 
 /** A chainable stub: select/in/eq, update/eq, resolved on await. */
-function sbStub({ heldUrls, tags = [{ id: "t1", slug: "cities" }], tagLinks = {}, quality = {}, failUpdateFor = null, updateTouches = 1 }) {
+function sbStub({ heldUrls, tags = [{ id: "t1", slug: "cities" }], tagLinks = {}, quality = {}, failUpdateFor = null, updateTouches = 1, alreadyApproved = [] }) {
   const updates = [];
   return {
     updates,
@@ -39,7 +39,11 @@ function sbStub({ heldUrls, tags = [{ id: "t1", slug: "cities" }], tagLinks = {}
           }
           if (table === "urls") {
             const ids = state.filters.id ?? [];
-            return resolve({ data: heldUrls.filter((id) => ids.includes(id)).map((id) => ({ id })), error: null });
+            // The `approved = false` filter is applied, not just recorded: a stub that ignores it
+            // would let the `.eq("approved", false)` be deleted without a test going red.
+            const rows = heldUrls.filter((id) => ids.includes(id));
+            const filtered = state.filters.approved === false ? rows.filter((id) => !alreadyApproved.includes(id)) : rows;
+            return resolve({ data: filtered.map((id) => ({ id })), error: null });
           }
           if (table === "tags") return resolve({ data: tags, error: null });
           if (table === "url_tags") return resolve({ data: (tagLinks[state.filters.url_id] ?? []).map((tag_id) => ({ tag_id })), error: null });
@@ -198,5 +202,19 @@ test("4: max defers the rest instead of hiding it", async () => {
   const sb = sbStub({ heldUrls: ["u1", "u2", "u3"], tagLinks: { u1: ["t1"], u2: ["t1"], u3: ["t1"] }, quality: { u1: { quality_score: 8 }, u2: { quality_score: 8 }, u3: { quality_score: 8 } } });
   const r = await promoteHeld({ sb, db, max: 2 });
   assert.deepEqual({ promotable: r.promotable, promoted: r.promoted, deferred: r.deferred }, { promotable: 3, promoted: 2, deferred: 1 });
+  db.close(); rmSync(db.dir, { recursive: true, force: true });
+});
+
+test("6: the approved filter is applied, so a row the target already serves is not a candidate", async () => {
+  const db = dbWith(["u1", "u2"]);
+  const sb = sbStub({
+    heldUrls: ["u1", "u2"],
+    alreadyApproved: ["u2"],
+    tagLinks: { u1: ["t1"], u2: ["t1"] },
+    quality: { u1: { quality_score: 8 }, u2: { quality_score: 8 } },
+  });
+  const r = await promoteHeld({ sb, db });
+  assert.deepEqual({ held: r.held, promoted: r.promoted }, { held: 1, promoted: 1 });
+  assert.deepEqual(sb.updates.map((u) => u.id), ["u1"], "the approved row was never touched");
   db.close(); rmSync(db.dir, { recursive: true, force: true });
 });

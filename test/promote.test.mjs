@@ -1,4 +1,4 @@
-/**
+﻿/**
  * promote.test.mjs - `skyhook promote` re-decides only the `approved` column.
  *
  * A held row is uploaded with `approved = false`, and an upsert with `ignoreDuplicates` cannot flip
@@ -10,8 +10,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync } from "fs";
 import { join } from "path";
+import { spawnSync } from "node:child_process";
 import Database from "better-sqlite3";
-import { meetsGate, promoteHeld } from "../src/core/promote.js";
+import { meetsGate, parseMax, promoteHeld } from "../src/core/promote.js";
 
 const root = process.cwd();
 
@@ -124,4 +125,24 @@ test("promote: the gate is the upload's gate", () => {
   assert.equal(meetsGate({ tags: ["cities"], quality: { quality_score: 8, is_thin: true }, vocab }), false);
   assert.equal(meetsGate({ tags: ["cities"], quality: null, vocab }), false);
   assert.equal(meetsGate({ tags: ["cities"], quality: { quality_score: 8 }, vocab: null }), false);
+});
+
+test("1: --max is absent or a whole number of rows, never a guess", () => {
+  assert.equal(parseMax("3"), 3);
+  assert.equal(parseMax(" 12 "), 12);
+  for (const bad of ["abc", "50x", "0", "-3", "", "1.5"]) {
+    assert.throws(() => parseMax(bad), /--max must be a whole number/, `"${bad}" must be refused`);
+  }
+});
+
+test("1: a malformed --max refuses before any request or write", () => {
+  for (const bad of ["abc", "50x", "0", "-3"]) {
+    const res = spawnSync(process.execPath, [join(root, "bin", "skyhook.js"), "promote", "--max", bad], {
+      cwd: root, encoding: "utf8", timeout: 60_000,
+      env: { ...process.env, SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "" },
+    });
+    assert.equal(res.status, 1, `--max ${bad} exits 1`);
+    assert.match(res.stderr, /promote: --max must be a whole number of rows/);
+    assert.doesNotMatch(res.stderr, /storage\.url/, "it refuses before asking for a credential");
+  }
 });

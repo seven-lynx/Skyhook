@@ -964,8 +964,19 @@ async function cmdImportStaged(a) {
 async function cmdPromote(a) {
   const c = getConfig();
   const dryRun = has(a, "--dry-run");
-  const max = parseInt(val(a, "--max", "0"), 10) || null;
-  const { promoteHeld } = await import("../src/core/promote.js");
+  const { promoteHeld, parseMax } = await import("../src/core/promote.js");
+  // Parsed before the client is built: a malformed bound on a verb that writes is a refusal, and it
+  // must not be reachable as "no bound" (`parseInt("abc") || null`) or as a partial number (`50x`).
+  let max = null;
+  if (has(a, "--max")) {
+    try {
+      max = parseMax(val(a, "--max", ""));
+    } catch (err) {
+      console.error(`promote: ${err.message}`);
+      process.exitCode = 1;
+      return;
+    }
+  }
   const { openOffline, sbClient } = await import("../src/core/offline-pipeline.js");
   let db = null;
   try {

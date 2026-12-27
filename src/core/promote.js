@@ -12,6 +12,19 @@
  */
 const CHUNK = 25;
 
+/**
+ * `--max` on a verb that writes is absent or a whole number of rows. A typo is not "no bound":
+ * `parseInt("50x")` is 50 and `parseInt("abc") || null` is null, which on this verb means "every
+ * row". Anything that is not a positive integer is refused before a single request is made.
+ */
+export function parseMax(raw) {
+  const text = String(raw ?? "").trim();
+  if (!/^[1-9][0-9]*$/.test(text)) {
+    throw new Error(`--max must be a whole number of rows, 1 or more (got "${String(raw ?? "").trim()}")`);
+  }
+  return Number(text);
+}
+
 /** The gate the upload applies, applied here to the target's own rows. */
 export function meetsGate({ tags, quality, vocab }) {
   if (!vocab) return false;                                   // cannot verify the vocabulary

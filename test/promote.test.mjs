@@ -17,7 +17,7 @@ import { meetsGate, parseMax, promoteHeld } from "../src/core/promote.js";
 const root = process.cwd();
 
 /** A chainable stub: select/in/eq, update/eq, resolved on await. */
-function sbStub({ heldUrls, tags = [{ id: "t1", slug: "cities" }], tagLinks = {}, quality = {} }) {
+function sbStub({ heldUrls, tags = [{ id: "t1", slug: "cities" }], tagLinks = {}, quality = {}, failUpdateFor = null }) {
   const updates = [];
   return {
     updates,
@@ -30,6 +30,9 @@ function sbStub({ heldUrls, tags = [{ id: "t1", slug: "cities" }], tagLinks = {}
         update: (patch) => { state.mode = "update"; state.patch = patch; return api; },
         then: (resolve) => {
           if (state.mode === "update") {
+            if (failUpdateFor && state.filters.id === failUpdateFor) {
+              return resolve({ data: null, error: { message: "update refused" } });
+            }
             updates.push({ id: state.filters.id, patch: state.patch });
             return resolve({ error: null });
           }
@@ -145,4 +148,46 @@ test("1: a malformed --max refuses before any request or write", () => {
     assert.match(res.stderr, /promote: --max must be a whole number of rows/);
     assert.doesNotMatch(res.stderr, /storage\.url/, "it refuses before asking for a credential");
   }
+});
+
+test("4: the plan is printed before the first update", async () => {
+  const db = dbWith(["u1", "u2"]);
+  const lines = [];
+  const sb = sbStub({ heldUrls: ["u1", "u2"], tagLinks: { u1: ["t1"], u2: [] }, quality: { u1: { quality_score: 8 } } });
+  let updatesWhenPlanned = -1;
+  const spy = {
+    ...sb,
+    from(table) {
+      const api = sb.from(table);
+      const update = api.update;
+      api.update = (patch) => { updatesWhenPlanned = updatesWhenPlanned === -1 ? sb.updates.length : updatesWhenPlanned; return update(patch); };
+      return api;
+    },
+  };
+  await promoteHeld({ sb: spy, db, log: (line) => lines.push(line) });
+  assert.match(lines[0], /plan\s+2 held, 1 meet the gate, 1 to promote/);
+  assert.equal(updatesWhenPlanned, 0, "the plan line came first");
+  db.close(); rmSync(db.dir, { recursive: true, force: true });
+});
+
+test("4: a mid-run failure says how many were promoted", async () => {
+  const db = dbWith(["u1", "u2"]);
+  const sb = sbStub({ heldUrls: ["u1", "u2"], tagLinks: { u1: ["t1"], u2: ["t1"] }, quality: { u1: { quality_score: 8 }, u2: { quality_score: 8 } }, failUpdateFor: "u2" });
+  await assert.rejects(async () => {
+    try { await promoteHeld({ sb, db }); } catch (err) { throw err; }
+  }, (err) => {
+    assert.match(err.message, /Promoting u2 failed/);
+    assert.equal(err.promoted, 1, "one row was already written");
+    assert.ok("skipped" in err && "held" in err);
+    return true;
+  });
+  db.close(); rmSync(db.dir, { recursive: true, force: true });
+});
+
+test("4: max defers the rest instead of hiding it", async () => {
+  const db = dbWith(["u1", "u2", "u3"]);
+  const sb = sbStub({ heldUrls: ["u1", "u2", "u3"], tagLinks: { u1: ["t1"], u2: ["t1"], u3: ["t1"] }, quality: { u1: { quality_score: 8 }, u2: { quality_score: 8 }, u3: { quality_score: 8 } } });
+  const r = await promoteHeld({ sb, db, max: 2 });
+  assert.deepEqual({ promotable: r.promotable, promoted: r.promoted, deferred: r.deferred }, { promotable: 3, promoted: 2, deferred: 1 });
+  db.close(); rmSync(db.dir, { recursive: true, force: true });
 });

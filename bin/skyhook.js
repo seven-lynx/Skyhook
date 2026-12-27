@@ -982,7 +982,7 @@ async function cmdPromote(a) {
   try {
     const sb = await sbClient(c);
     db = openOffline(c);
-    const r = await promoteHeld({ sb, db, dryRun, max });
+    const r = await promoteHeld({ sb, db, dryRun, max, log: (line) => console.log(line) });
     console.log(`\nPromote${dryRun ? " (dry run - nothing is written)" : ""}`);
     console.log(`  uploaded rows   ${r.uploaded.toLocaleString()}`);
     console.log(`  held by target  ${r.held.toLocaleString()}`);
@@ -990,7 +990,9 @@ async function cmdPromote(a) {
       console.log("  no held rows found in this data directory; rows uploaded elsewhere are not considered");
       return;
     }
-    console.log(`  meet the gate   ${r.promoted.toLocaleString()}`);
+    console.log(`  meet the gate   ${r.promotable.toLocaleString()}`);
+    if (r.deferred) console.log(`  beyond --max    ${r.deferred.toLocaleString()}`);
+    console.log(`  promoted        ${r.promoted.toLocaleString()}`);
     if (Object.values(r.skipped).some(Boolean)) {
       console.log(`  still held      untagged ${r.skipped.untagged}, unassessed ${r.skipped.unassessed}, score <= 2 ${r.skipped.lowScore}, flagged ${r.skipped.flagged}`);
     }

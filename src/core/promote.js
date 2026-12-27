@@ -41,9 +41,10 @@ export function meetsGate({ tags, quality, vocab }) {
  * @param {object} opts.db        better-sqlite3 handle on the offline DB
  * @param {boolean} [opts.dryRun]
  * @param {number} [opts.max]     stop after this many promotions
- * @returns {Promise<{uploaded:number, held:number, promoted:number, skipped:object, dryRun:boolean}>}
+ * @param {(line:string)=>void} [opts.log]  the plan line, printed before the first write
+ * @returns {Promise<{uploaded:number, held:number, promotable:number, promoted:number, skipped:object, deferred:number, dryRun:boolean}>}
  */
-export async function promoteHeld({ sb, db, dryRun = false, max = null }) {
+export async function promoteHeld({ sb, db, dryRun = false, max = null, log = () => {} }) {
   const uploadedIds = db.prepare("SELECT id FROM urls WHERE is_staged = 0 ORDER BY id").all().map((r) => r.id);
 
   const held = [];
@@ -60,9 +61,10 @@ export async function promoteHeld({ sb, db, dryRun = false, max = null }) {
   const vocab = new Set(slugById.values());
 
   const skipped = { untagged: 0, unassessed: 0, lowScore: 0, flagged: 0 };
-  let promoted = 0;
+  // Phase one decides, and writes nothing: the plan is known before the first update, so a run that
+  // stops halfway has already said what it was going to do.
+  const eligible = [];
   for (const id of held) {
-    if (max && promoted >= max) break;
     const [{ data: tagLinks, error: tErr }, { data: qRows, error: qErr }] = await Promise.all([
       sb.from("url_tags").select("tag_id").eq("url_id", id),
       sb.from("url_quality").select("*").eq("url_id", id),
@@ -80,13 +82,33 @@ export async function promoteHeld({ sb, db, dryRun = false, max = null }) {
       skipped.flagged++; continue;
     }
     if (!meetsGate({ tags: slugs, quality, vocab })) { skipped.flagged++; continue; }
+    eligible.push(id);
+  }
 
+  const queue = max ? eligible.slice(0, max) : eligible;
+  log(`  plan            ${held.length} held, ${eligible.length} meet the gate, ${queue.length} to promote${dryRun ? " (dry run)" : ""}`);
+
+  // Phase two writes. A mid-run failure carries how far it got, so the caller can resume or stop
+  // without guessing which rows are done.
+  let promoted = 0;
+  try {
+    for (const id of queue) {
+      if (dryRun) { promoted++; continue; }
     if (!dryRun) {
       const { error } = await sb.from("urls").update({ approved: true }).eq("id", id);
       if (error) throw new Error(`Promoting ${id} failed: ${error.message}`);
     }
-    promoted++;
+      promoted++;
+    }
+  } catch (err) {
+    err.promoted = promoted;
+    err.skipped = skipped;
+    err.held = held.length;
+    throw err;
   }
 
-  return { uploaded: uploadedIds.length, held: held.length, promoted, skipped, dryRun };
+  return {
+    uploaded: uploadedIds.length, held: held.length, promotable: eligible.length,
+    promoted, skipped, deferred: eligible.length - queue.length, dryRun,
+  };
 }

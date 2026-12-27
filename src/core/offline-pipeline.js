@@ -418,9 +418,11 @@ export async function uploadStagedUrls(sb, db, { dryRun = false }) {
         failedBatches++;
         firstError ??= error.message;
         console.error(`  ❌ Insert error: ${error.message}`);
+      } else {
+        inserted += batch.length;
       }
     }
-    inserted += batch.length;
+    if (dryRun) inserted += batch.length;
   }
 
   if (failedBatches) {

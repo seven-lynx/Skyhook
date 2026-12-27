@@ -86,6 +86,33 @@ The test is the contract between the two columns: it parses the template, proves
 is a real config key that resolves inside `.skyhook/roam`, proves the template carries no
 credential, and proves `.gitignore` still excludes the directory.
 
+## Known gaps
+
+Found on the first end-to-end run against a real target (2026-12-27). "Fixed" means the fix is in
+this branch; "open" means it is recorded here and not yet changed.
+
+| # | Gap | Where | Status |
+|---|---|---|---|
+| 1 | The shipped `seed-hackernews.js` and `seed-lobsters.js` match nothing: both feeds put the off-site article in `<link>`, while their `articlePathRegex` matches the discussion path that only appears in `<comments>`. | `seeders/seed-*.js`, `src/core/seed.js` | open - needs an `allowExternalLinks` option; a profile seeder works around it with `articlePathRegex: /./` |
+| 2 | `skyhook tag` never passed `validTags`, so the worker fell back to a `local_tags` table a fresh DB lacks and dropped every slug the model returned: 199 of 200 URLs recorded as answered with no tags. | `bin/skyhook.js` | fixed |
+| 3 | `pull` and `import-staged` both answered "run a full export first" on a directory that had never been exported, and nothing created the `urls` table they asked for. | `src/core/offline-pipeline.js` | fixed |
+| 4 | The upload existence check put 100 URLs in one `.in()` list, a 10-13 KB query string the target drops; a dry run aborted before printing a count. | `src/core/offline-pipeline.js` | fixed (25-row chunks plus a bounded retry) |
+| 5 | `notices --check` compared raw bytes, so a Windows checkout with `core.autocrlf=true` read as stale when the content matched. | `scripts/notices.mjs`, `test/notices.test.mjs` | fixed |
+| 6 | `connect` resolved its config path from `configSource()`, one process-wide value, so a caller passing its own `cwd` wrote another directory's file. | `src/interfaces/connect-wizard.js` | fixed |
+| 7 | A rejected URL batch still cleared `is_staged`, so a rerun after a failed upload found nothing to send and reported success. | `src/core/offline-pipeline.js` | fixed |
+| 8 | The insert payload omitted `original_url`, which the target declares NOT NULL; the whole batch was rejected. | `src/core/offline-pipeline.js` | fixed (the fetch URL is the fallback) |
+| 9 | Two local slugs can canonicalise to one production tag id, and one upsert cannot carry the same `(url_id, tag_id)` twice. | `src/core/offline-pipeline.js` | fixed (deduped, highest confidence wins) |
+| 10 | `approved` was a constant, so a row the quality pass flagged still reached discovery. | `src/core/offline-pipeline.js` | fixed (`approved = false` for no tags, no assessment, score <= 2, or a spam, parked, paywalled, thin or broken flag) |
+| 11 | A context-size error is retried five times with backoff before it is reported; a batch larger than the model window costs about 80 s per attempt. | `src/adapters/tagging/offline-worker.js` | open |
+| 12 | `skyhook help upload` does not list `--dry-run`, though the command supports it. | `bin/skyhook.js` | open |
+| 13 | Liveness probes run 15 concurrent HEADs per host with no pause between batches. | `src/core/seed.js` | open |
+| 14 | `docs/README.md` says 8 pillars and 98 subcategories; production has 99 (`digital-archives-libraries`). | `docs/README.md`, `config/categories.json` | open |
+| 15 | The rules text says 245 tests; the suite is 287. | `AGENTS.md` | open |
+| 16 | A target project's own `skyhook.config.json` pointed at `scripts/skyhook/{categories,tags,schema}.json` and `scripts/reports/offline/roam.db`, none of which exist; a profile replaces it. | outside this repo | open - delete or repoint it |
+
+The `#` column is the order they were met, not severity; the ones that blocked a real upload were
+3, 2, 4, 7, 8 and 9.
+
 ## Why not a second checkout
 
 A profile keeps one copy of `src/`, one `package.json`, one lockfile and one test suite for both

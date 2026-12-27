@@ -334,13 +334,24 @@ async function uploadStagedUrls(sb, db, { dryRun = false }) {
   let existing = 0, remapped = 0;
   // One round trip per CHUNK, not per row: a 180k-row import otherwise spends
   // 180k queries before it inserts anything.
-  const CHUNK = 100;
+  // 25, not 100: a `.in()` list of 100 long URLs builds a 10-13 KB query string, and the
+  // project answers it with a dropped connection while the same rows succeed in smaller groups.
+  const CHUNK = 25;
   const idByUrl = new Map();
+  // A dropped keep-alive socket is not a verdict about the rows: the same chunk succeeds on a
+  // second try, and one refused connection used to abort a dry run before it printed a number.
+  const existingIn = async (chunk) => {
+    for (let attempt = 1; ; attempt++) {
+      const { data, error } = await sb.from("urls").select("id, url").in("url", chunk);
+      if (!error) return data || [];
+      if (attempt >= 3) throw new Error(`Existence check failed: ${error.message}`);
+      await new Promise((r) => setTimeout(r, 500 * attempt));
+    }
+  };
   for (let i = 0; i < staged.length; i += CHUNK) {
     const chunk = staged.slice(i, i + CHUNK).map((r) => r.url);
-    const { data, error } = await sb.from("urls").select("id, url").in("url", chunk);
-    if (error) throw new Error(`Existence check failed: ${error.message}`);
-    for (const r of data || []) idByUrl.set(r.url, r.id);
+    const data = await existingIn(chunk);
+    for (const r of data) idByUrl.set(r.url, r.id);
   }
   for (const r of staged) {
     const realId = idByUrl.get(r.url);

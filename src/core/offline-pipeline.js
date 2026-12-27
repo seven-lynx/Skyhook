@@ -15,7 +15,7 @@ import {
   ensureDedupeSchema, prepareDedupeUpsert, runDedupeUpsert, dedupeFields,
 } from "./dedupe.js";
 
-async function sbClient(config) {
+export async function sbClient(config) {
   const { createClient } = await import("@supabase/supabase-js");
   if (!config.storage?.url || !config.storage?.serviceRoleKey) {
     throw new Error("storage.url and storage.serviceRoleKey are required (set SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY in .env).");

@@ -1,0 +1,127 @@
+/**
+ * promote.test.mjs - `skyhook promote` re-decides only the `approved` column.
+ *
+ * A held row is uploaded with `approved = false`, and an upsert with `ignoreDuplicates` cannot flip
+ * it afterwards, so the row stays invisible to `roam()` for good unless something updates that one
+ * column. These cases pin the gate to the upload's own (a tag that resolves, an assessment, a score
+ * above 2, no spam, parked, paywalled, thin or broken flag) and pin the dry run to zero writes.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, rmSync } from "fs";
+import { join } from "path";
+import Database from "better-sqlite3";
+import { meetsGate, promoteHeld } from "../src/core/promote.js";
+
+const root = process.cwd();
+
+/** A chainable stub: select/in/eq, update/eq, resolved on await. */
+function sbStub({ heldUrls, tags = [{ id: "t1", slug: "cities" }], tagLinks = {}, quality = {} }) {
+  const updates = [];
+  return {
+    updates,
+    from(table) {
+      const state = { filters: {}, mode: "select", patch: null };
+      const api = {
+        select: () => api,
+        in: (col, values) => { state.filters[col] = values; return api; },
+        eq: (col, value) => { state.filters[col] = value; return api; },
+        update: (patch) => { state.mode = "update"; state.patch = patch; return api; },
+        then: (resolve) => {
+          if (state.mode === "update") {
+            updates.push({ id: state.filters.id, patch: state.patch });
+            return resolve({ error: null });
+          }
+          if (table === "urls") {
+            const ids = state.filters.id ?? [];
+            return resolve({ data: heldUrls.filter((id) => ids.includes(id)).map((id) => ({ id })), error: null });
+          }
+          if (table === "tags") return resolve({ data: tags, error: null });
+          if (table === "url_tags") return resolve({ data: (tagLinks[state.filters.url_id] ?? []).map((tag_id) => ({ tag_id })), error: null });
+          if (table === "url_quality") {
+            const q = quality[state.filters.url_id];
+            return resolve({ data: q ? [q] : [], error: null });
+          }
+          return resolve({ data: [], error: null });
+        },
+      };
+      return api;
+    },
+  };
+}
+
+function dbWith(ids) {
+  const dir = join(root, `.tmp-promote-${process.pid}-${Math.random().toString(36).slice(2, 7)}`);
+  mkdirSync(dir, { recursive: true });
+  const db = new Database(join(dir, "offline.db"));
+  db.exec("CREATE TABLE urls (id TEXT PRIMARY KEY, url TEXT, is_staged INTEGER DEFAULT 0)");
+  for (const id of ids) db.prepare("INSERT INTO urls (id, url, is_staged) VALUES (?, ?, 0)").run(id, `https://a.example/${id}`);
+  db.dir = dir;
+  return db;
+}
+
+test("promote: a held row that now meets the gate has its approved column set", async () => {
+  const db = dbWith(["u1"]);
+  const sb = sbStub({ heldUrls: ["u1"], tagLinks: { u1: ["t1"] }, quality: { u1: { quality_score: 8 } } });
+  const r = await promoteHeld({ sb, db });
+  assert.deepEqual({ held: r.held, promoted: r.promoted }, { held: 1, promoted: 1 });
+  assert.deepEqual(sb.updates, [{ id: "u1", patch: { approved: true } }], "only the approved column");
+  db.close(); rmSync(db.dir, { recursive: true, force: true });
+});
+
+test("promote: dry run counts the same rows and writes nothing", async () => {
+  const db = dbWith(["u1"]);
+  const sb = sbStub({ heldUrls: ["u1"], tagLinks: { u1: ["t1"] }, quality: { u1: { quality_score: 8 } } });
+  const r = await promoteHeld({ sb, db, dryRun: true });
+  assert.equal(r.promoted, 1);
+  assert.deepEqual(sb.updates, [], "a dry run writes nothing");
+  db.close(); rmSync(db.dir, { recursive: true, force: true });
+});
+
+test("promote: every reason a row stays held is counted, not merged", async () => {
+  const ids = ["untagged", "unassessed", "low", "spam", "unknownSlug"];
+  const db = dbWith(ids);
+  const sb = sbStub({
+    heldUrls: ids,
+    tags: [{ id: "t1", slug: "cities" }],
+    tagLinks: { untagged: [], unassessed: ["t1"], low: ["t1"], spam: ["t1"], unknownSlug: ["tx"] },
+    quality: {
+      unassessed: undefined,
+      low: { quality_score: 2 },
+      spam: { quality_score: 8, is_spam: true },
+      unknownSlug: { quality_score: 8 },
+    },
+  });
+  const r = await promoteHeld({ sb, db });
+  assert.equal(r.promoted, 0);
+  assert.deepEqual(r.skipped, { untagged: 2, unassessed: 1, lowScore: 1, flagged: 1 }, "unknownSlug has a tag id the vocabulary does not hold, so it reads as untagged");
+  assert.deepEqual(sb.updates, []);
+  db.close(); rmSync(db.dir, { recursive: true, force: true });
+});
+
+test("promote: only rows still unapproved on the target are candidates", async () => {
+  const db = dbWith(["u1", "u2"]);
+  const sb = sbStub({ heldUrls: ["u2"], tagLinks: { u1: ["t1"], u2: ["t1"] }, quality: { u1: { quality_score: 8 }, u2: { quality_score: 8 } } });
+  const r = await promoteHeld({ sb, db });
+  assert.deepEqual({ uploaded: r.uploaded, held: r.held, promoted: r.promoted }, { uploaded: 2, held: 1, promoted: 1 });
+  assert.equal(sb.updates[0].id, "u2");
+  db.close(); rmSync(db.dir, { recursive: true, force: true });
+});
+
+test("promote: max stops after that many promotions", async () => {
+  const db = dbWith(["u1", "u2", "u3"]);
+  const sb = sbStub({ heldUrls: ["u1", "u2", "u3"], tagLinks: { u1: ["t1"], u2: ["t1"], u3: ["t1"] }, quality: { u1: { quality_score: 8 }, u2: { quality_score: 8 }, u3: { quality_score: 8 } } });
+  const r = await promoteHeld({ sb, db, max: 2 });
+  assert.equal(r.promoted, 2);
+  db.close(); rmSync(db.dir, { recursive: true, force: true });
+});
+
+test("promote: the gate is the upload's gate", () => {
+  const vocab = new Set(["cities"]);
+  assert.equal(meetsGate({ tags: ["cities"], quality: { quality_score: 8 }, vocab }), true);
+  assert.equal(meetsGate({ tags: ["cities"], quality: { quality_score: 2 }, vocab }), false);
+  assert.equal(meetsGate({ tags: ["made-up"], quality: { quality_score: 8 }, vocab }), false);
+  assert.equal(meetsGate({ tags: ["cities"], quality: { quality_score: 8, is_thin: true }, vocab }), false);
+  assert.equal(meetsGate({ tags: ["cities"], quality: null, vocab }), false);
+  assert.equal(meetsGate({ tags: ["cities"], quality: { quality_score: 8 }, vocab: null }), false);
+});

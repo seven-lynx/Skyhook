@@ -51,6 +51,7 @@ const COMMANDS = [
   ["tag",        "Offline LLM tag worker (resumes; --mode retag-add|retag-replace, --retry-failed, --requeue-untagged, --eject)"],
   ["pull",       "Pull untagged (--force all, --index-only just the dedup index, --skip-index no index rescan) URLs from storage"],
   ["upload",     "Upload staged URLs + local tags/attributes/quality to storage"],
+  ["promote",    "Approve held-back rows the target carries as approved=false (--dry-run, --max N); updates that column only"],
   ["import-staged", "Import staged seeder JSONL into the offline DB (no Supabase round-trip)"],
   ["search",     "Full-text search the offline DB (FTS5 BM25; --rebuild, --limit N, --json)"],
   ["settings",   "View or toggle node settings (allowRemote, peers)"],
@@ -94,6 +95,7 @@ function helpFor(cmd) {
     backup:     "backup [--keep N] [--dir PATH] [--include-staged] [--dry-run]  (SQLite online backup into .skyhook/backups)",
     sync:       "sync pull <peer-id>            (merge a peer's staged results locally)  |  sync peers (list peers)",
     push:       "push [--dry-run] [--source X] [--limit N]",
+  promote:    "promote [--dry-run] [--max N]  (re-decide `approved` for held rows; that column only)",
     tag:        "tag [--task KEY] [--model NAME] [--provider NAME] [--mode tag|retag-add|retag-replace] [--retry-failed] [--requeue-untagged] [--reask-no-tags] [--batch-size N] [--max N] [--min-tags N] [--tier N] [--model-source X] [--eject]",
     settings:   "settings                       (view)  |  settings allow-remote on|off",
     storage:    "storage                        (view)  |  storage test [--table T]",
@@ -953,6 +955,39 @@ async function cmdImportStaged(a) {
 }
 
 // ── serve ───────────────────────────────────────────────────────────────────
+/**
+ * promote - re-decide `approved` for the rows an upload held back.
+ *
+ * The upsert cannot flip a stored row, so a held row is stuck at false until this runs. The gate is
+ * the upload's own, applied to the target's tags and quality; the only column written is `approved`.
+ */
+async function cmdPromote(a) {
+  const c = getConfig();
+  const dryRun = has(a, "--dry-run");
+  const max = parseInt(val(a, "--max", "0"), 10) || null;
+  const { promoteHeld } = await import("../src/core/promote.js");
+  const { openOffline, sbClient } = await import("../src/core/offline-pipeline.js");
+  let db = null;
+  try {
+    const sb = await sbClient(c);
+    db = openOffline(c);
+    const r = await promoteHeld({ sb, db, dryRun, max });
+    console.log(`\nPromote${dryRun ? " (dry run - nothing is written)" : ""}`);
+    console.log(`  uploaded rows   ${r.uploaded.toLocaleString()}`);
+    console.log(`  held by target  ${r.held.toLocaleString()}`);
+    console.log(`  meet the gate   ${r.promoted.toLocaleString()}`);
+    if (Object.values(r.skipped).some(Boolean)) {
+      console.log(`  still held      untagged ${r.skipped.untagged}, unassessed ${r.skipped.unassessed}, score <= 2 ${r.skipped.lowScore}, flagged ${r.skipped.flagged}`);
+    }
+    if (!dryRun) console.log(`  approved set to true for ${r.promoted.toLocaleString()} row(s)\n`);
+  } catch (err) {
+    console.error("Promote error:", err.message);
+    process.exitCode = 1;
+  } finally {
+    try { db?.close(); } catch { /* already closed */ }
+  }
+}
+
 // Full-text search over the offline DB (FTS5 BM25; lexical first, no vector dependency).
 async function cmdSearch(a) {
   const c = getConfig();
@@ -1068,6 +1103,7 @@ case "backup": await cmdBackup(args); break;
     case "tag": await cmdTag(args); break;
     case "pull": await cmdPull(args); break;
     case "upload": await cmdUpload(args); break;
+    case "promote": await cmdPromote(args); break;
   case "import-staged": await cmdImportStaged(args); break;
     case "search": await cmdSearch(args); break;
     case "settings": cmdSettings(args); break;

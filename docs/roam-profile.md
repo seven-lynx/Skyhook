@@ -86,6 +86,26 @@ The test is the contract between the two columns: it parses the template, proves
 is a real config key that resolves inside `.skyhook/roam`, proves the template carries no
 credential, and proves `.gitignore` still excludes the directory.
 
+## Held-back rows, and `promote`
+
+A row the quality pass flags, scores 2 or below, or never tagged is uploaded with `approved = false`
+rather than skipped: the row keeps its identity and its tags, and the URL stays in the dedupe index.
+Nothing serves it, because `roam()` reads `WHERE approved = TRUE`.
+
+That flag is sticky by construction. The upload's upsert uses `ignoreDuplicates`, so a second upload
+cannot flip a stored row, and `pull` only copies approved rows back, so the row is also absent from
+the local DB's next pull. The way back is one verb:
+
+```bash
+node scripts/run-roam-feed.mjs promote --dry-run   # count only
+node scripts/run-roam-feed.mjs promote             # update `approved` on rows that now pass
+```
+
+It reads the target's own `url_tags` and `url_quality` for the rows the target holds as unapproved,
+applies exactly the gate the upload applies, and writes the `approved` column alone. The counts name
+why a row still stays held: untagged, unassessed, score at or below 2, or flagged. `--max N` bounds a
+run.
+
 ## Known gaps
 
 The upload's existence check matches on the exact `url` value and relies on the target's

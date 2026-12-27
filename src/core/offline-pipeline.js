@@ -433,7 +433,12 @@ export async function uploadStagedUrls(sb, db, { dryRun = false }) {
   }
 
   if (failedBatches) {
-    throw new Error(`${failedBatches} of ${Math.ceil(toInsert.length / BATCH)} insert batch(es) were rejected: ${firstError}`);
+    const err = new Error(`${failedBatches} of ${Math.ceil(toInsert.length / BATCH)} insert batch(es) were rejected: ${firstError}`);
+    // The count a caller can trust after a rejection: only the batches that landed.
+    err.inserted = inserted;
+    err.approved = approvedCount;
+    err.held = heldCount;
+    throw err;
   }
   if (!dryRun) db.prepare("UPDATE urls SET is_staged = 0 WHERE is_staged = 1").run();
   return { staged: staged.length, inserted, remapped, existing, approved: approvedCount, held: heldCount };

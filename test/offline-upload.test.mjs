@@ -101,7 +101,7 @@ test("guard: uploadOffline passes dryRun to all three row uploaders", () => {
 });
 
 /** A client stub for the staged-URL path: records upserts, answers the existence check. */
-function sbStub({ tags = [{ id: "tag-1", slug: "cities" }], existing = [], failIn = 0, failUpsert = 0 } = {}) {
+function sbStub({ tags = [{ id: "tag-1", slug: "cities" }], existing = [], failIn = 0, failUpsert = 0, failUpsertAt = 0 } = {}) {
   const upserts = [];
   let inCalls = 0, upsertCalls = 0;
   return {
@@ -122,6 +122,7 @@ function sbStub({ tags = [{ id: "tag-1", slug: "cities" }], existing = [], failI
           upsertCalls++;
           upserts.push({ table, rows, opts });
           if (failUpsert && upsertCalls <= failUpsert) return Promise.resolve({ error: { message: "invalid input syntax" } });
+          if (failUpsertAt && upsertCalls === failUpsertAt) return Promise.resolve({ error: { message: "invalid input syntax" } });
           return Promise.resolve({ error: null });
         },
       };
@@ -255,5 +256,18 @@ test("m2: a tag the target vocabulary does not hold cannot approve a row", async
   assert.equal(byId.invented, false, "uploadTagRows would skip this slug");
   assert.equal(byId.mixed, true, "one resolving tag is enough");
   assert.deepEqual({ approved: result.approved, held: result.held }, { approved: 2, held: 1 });
+  db.close();
+});
+
+test("m1: only the batches that landed are counted when a later batch is rejected", async () => {
+  const specs = Array.from({ length: 501 }, (_, i) => ({ id: `r${i}`, tags: ["cities"], score: 8 }));
+  const db = stagedFixture("m1", specs);
+  const sb = sbStub({ failUpsertAt: 2 });
+  await assert.rejects(() => uploadStagedUrls(sb, db, {}), (err) => {
+    assert.match(err.message, /1 of 2 insert batch\(es\) were rejected/);
+    assert.equal(err.inserted, 500, "the first batch's rows, not the second's");
+    assert.equal(err.held, 0, "every spec is clean");
+    return true;
+  });
   db.close();
 });

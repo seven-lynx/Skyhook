@@ -112,6 +112,9 @@ test("promote: every reason a row stays held is counted, not merged", async () =
   const r = await promoteHeld({ sb, db });
   assert.equal(r.promoted, 0);
   assert.deepEqual(r.skipped, { untagged: 2, unassessed: 1, lowScore: 1, flagged: 1, notUpdated: 0 }, "unknownSlug has a tag id the vocabulary does not hold, so it reads as untagged");
+  assert.deepEqual(sb.updates, []);
+  db.close(); rmSync(db.dir, { recursive: true, force: true });
+});
 
 test("5: an update that touches no row is skipped, not counted as promoted", async () => {
   const db = dbWith(["u1"]);
@@ -119,8 +122,6 @@ test("5: an update that touches no row is skipped, not counted as promoted", asy
   const r = await promoteHeld({ sb, db });
   assert.equal(r.promoted, 0, "no affected row means no promotion");
   assert.equal(r.skipped.notUpdated, 1);
-});
-  assert.deepEqual(sb.updates, []);
   db.close(); rmSync(db.dir, { recursive: true, force: true });
 });
 

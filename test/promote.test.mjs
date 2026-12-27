@@ -1,4 +1,4 @@
-﻿/**
+/**
  * promote.test.mjs - `skyhook promote` re-decides only the `approved` column.
  *
  * A held row is uploaded with `approved = false`, and an upsert with `ignoreDuplicates` cannot flip

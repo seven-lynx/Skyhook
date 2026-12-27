@@ -1,4 +1,4 @@
-﻿/**
+/**
  * offline-upload.test.mjs - `upload --dry-run` writes nothing.
  *
  * The flag used to gate only the staged-URL insert: the three row uploaders ran

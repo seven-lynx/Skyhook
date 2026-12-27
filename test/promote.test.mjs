@@ -17,7 +17,7 @@ import { meetsGate, parseMax, promoteHeld } from "../src/core/promote.js";
 const root = process.cwd();
 
 /** A chainable stub: select/in/eq, update/eq, resolved on await. */
-function sbStub({ heldUrls, tags = [{ id: "t1", slug: "cities" }], tagLinks = {}, quality = {}, failUpdateFor = null }) {
+function sbStub({ heldUrls, tags = [{ id: "t1", slug: "cities" }], tagLinks = {}, quality = {}, failUpdateFor = null, updateTouches = 1 }) {
   const updates = [];
   return {
     updates,
@@ -34,7 +34,8 @@ function sbStub({ heldUrls, tags = [{ id: "t1", slug: "cities" }], tagLinks = {}
               return resolve({ data: null, error: { message: "update refused" } });
             }
             updates.push({ id: state.filters.id, patch: state.patch });
-            return resolve({ error: null });
+            // What a real `.update(...).select("id")` answers: the rows it touched.
+            return resolve({ data: updateTouches === 1 ? [{ id: state.filters.id }] : [], error: null });
           }
           if (table === "urls") {
             const ids = state.filters.id ?? [];
@@ -98,7 +99,15 @@ test("promote: every reason a row stays held is counted, not merged", async () =
   });
   const r = await promoteHeld({ sb, db });
   assert.equal(r.promoted, 0);
-  assert.deepEqual(r.skipped, { untagged: 2, unassessed: 1, lowScore: 1, flagged: 1 }, "unknownSlug has a tag id the vocabulary does not hold, so it reads as untagged");
+  assert.deepEqual(r.skipped, { untagged: 2, unassessed: 1, lowScore: 1, flagged: 1, notUpdated: 0 }, "unknownSlug has a tag id the vocabulary does not hold, so it reads as untagged");
+
+test("5: an update that touches no row is skipped, not counted as promoted", async () => {
+  const db = dbWith(["u1"]);
+  const sb = sbStub({ heldUrls: ["u1"], tagLinks: { u1: ["t1"] }, quality: { u1: { quality_score: 8 } }, updateTouches: 0 });
+  const r = await promoteHeld({ sb, db });
+  assert.equal(r.promoted, 0, "no affected row means no promotion");
+  assert.equal(r.skipped.notUpdated, 1);
+});
   assert.deepEqual(sb.updates, []);
   db.close(); rmSync(db.dir, { recursive: true, force: true });
 });

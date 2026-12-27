@@ -60,7 +60,7 @@ export async function promoteHeld({ sb, db, dryRun = false, max = null, log = ()
   const slugById = new Map((tagRows || []).map((t) => [t.id, t.slug]));
   const vocab = new Set(slugById.values());
 
-  const skipped = { untagged: 0, unassessed: 0, lowScore: 0, flagged: 0 };
+  const skipped = { untagged: 0, unassessed: 0, lowScore: 0, flagged: 0, notUpdated: 0 };
   // Phase one decides, and writes nothing: the plan is known before the first update, so a run that
   // stops halfway has already said what it was going to do.
   const eligible = [];
@@ -94,10 +94,12 @@ export async function promoteHeld({ sb, db, dryRun = false, max = null, log = ()
   try {
     for (const id of queue) {
       if (dryRun) { promoted++; continue; }
-    if (!dryRun) {
-      const { error } = await sb.from("urls").update({ approved: true }).eq("id", id);
+      // `select()` returns the rows the update actually touched: an id the target no longer holds,
+      // or holds as approved already, comes back empty and is not a promotion.
+      const { data: updated, error } = await sb
+        .from("urls").update({ approved: true }).eq("id", id).select("id");
       if (error) throw new Error(`Promoting ${id} failed: ${error.message}`);
-    }
+      if (!Array.isArray(updated) || updated.length !== 1) { skipped.notUpdated++; continue; }
       promoted++;
     }
   } catch (err) {

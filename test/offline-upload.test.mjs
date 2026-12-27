@@ -14,7 +14,7 @@ import { mkdirSync, readFileSync, rmSync } from "fs";
 import { join } from "path";
 import Database from "better-sqlite3";
 import {
-  uploadTagRows, uploadAttrRows, uploadQualityRows,
+  uploadTagRows, uploadAttrRows, uploadQualityRows, uploadStagedUrls,
 } from "../src/core/offline-pipeline.js";
 
 const root = process.cwd();
@@ -98,4 +98,41 @@ test("guard: uploadOffline passes dryRun to all three row uploaders", () => {
   ]) {
     assert.ok(source.includes(call), "uploadOffline must pass dryRun to " + call);
   }
+});
+
+/** A client stub for the staged-URL path: records upserts, answers the existence check. */
+function sbStub({ tags = [{ id: "tag-1", slug: "cities" }], existing = [], failIn = 0, failUpsert = 0 } = {}) {
+  const upserts = [];
+  let inCalls = 0, upsertCalls = 0;
+  return {
+    upserts,
+    from(table) {
+      return {
+        select() {
+          if (table === "tags") return Promise.resolve({ data: tags, error: null });
+          return {
+            in: (col, values) => {
+              inCalls++;
+              if (failIn && inCalls <= failIn) return Promise.resolve({ data: null, error: { message: "fetch failed" } });
+              return Promise.resolve({ data: existing.filter((e) => values.includes(e.url)), error: null });
+            },
+          };
+        },
+        upsert: (rows, opts) => {
+          upsertCalls++;
+          upserts.push({ table, rows, opts });
+          if (failUpsert && upsertCalls <= failUpsert) return Promise.resolve({ error: { message: "invalid input syntax" } });
+          return Promise.resolve({ error: null });
+        },
+      };
+    },
+  };
+}
+
+test("M2: an empty staged set returns approved and held as zero", async () => {
+  const db = fixture("empty");
+  db.prepare("UPDATE urls SET is_staged = 0").run();
+  const result = await uploadStagedUrls(sbStub(), db, {});
+  assert.deepEqual(result, { staged: 0, inserted: 0, remapped: 0, existing: 0, approved: 0, held: 0 },
+    "the summary line reads these fields on every run");
 });

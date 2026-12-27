@@ -316,9 +316,12 @@ export async function pullOffline({ config, force = false, max = null, indexOnly
 }
 
 // ── 4. Upload staged URLs → storage (remap local UUID → production id) ─────
-async function uploadStagedUrls(sb, db, { dryRun = false }) {
+export async function uploadStagedUrls(sb, db, { dryRun = false }) {
   const staged = db.prepare("SELECT * FROM urls WHERE is_staged = 1").all();
-  if (!staged.length) return { staged: 0, inserted: 0, remapped: 0, existing: 0 };
+  // The rerun that confirms there is nothing left is the common path, and it reads the same
+  // fields as a full run: an early return missing `approved`/`held` threw a TypeError from the
+  // summary line the moment the batch was empty.
+  if (!staged.length) return { staged: 0, inserted: 0, remapped: 0, existing: 0, approved: 0, held: 0 };
 
   const TAG_TABLES = ["local_url_tags", "local_url_attributes", "local_url_quality"];
   const remap = db.transaction((fromId, toId) => {

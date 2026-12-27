@@ -383,7 +383,11 @@ async function uploadStagedUrls(sb, db, { dryRun = false }) {
     const ok = approve(r);
     if (ok) approvedCount++; else heldCount++;
     return {
-      id: r.id, url: r.url, title: r.title ?? null, description: r.description ?? null,
+      id: r.id, url: r.url,
+      // A target may declare `original_url` NOT NULL while a seeder never had a canonical form to
+      // supply; the fetch URL is the honest value there, and omitting the column rejected the batch.
+      original_url: r.original_url ?? r.url,
+      title: r.title ?? null, description: r.description ?? null,
       og_image_url: r.og_image_url ?? null, category_id: r.category_id ?? null,
       subcategory_id: r.subcategory_id ?? null, source: r.source ?? "manual",
       language: r.language ?? "en", published_at: r.published_at ?? null,
@@ -392,15 +396,26 @@ async function uploadStagedUrls(sb, db, { dryRun = false }) {
     };
   };
   const BATCH = 500;
+  let failedBatches = 0;
+  let firstError = null;
   for (let i = 0; i < toInsert.length; i += BATCH) {
     const batch = toInsert.slice(i, i + BATCH).map(rowsFor);
     if (!dryRun) {
       const { error } = await sb.from("urls").upsert(batch, { onConflict: "url", ignoreDuplicates: true });
-      if (error) console.error(`  ❌ Insert error: ${error.message}`);
+      if (error) {
+        // A rejected batch is not a written row. The staged flag is cleared only when every batch
+        // landed, or a rerun after a failure would find nothing to send and report success.
+        failedBatches++;
+        firstError ??= error.message;
+        console.error(`  ❌ Insert error: ${error.message}`);
+      }
     }
     inserted += batch.length;
   }
 
+  if (failedBatches) {
+    throw new Error(`${failedBatches} of ${Math.ceil(toInsert.length / BATCH)} insert batch(es) were rejected: ${firstError}`);
+  }
   if (!dryRun) db.prepare("UPDATE urls SET is_staged = 0 WHERE is_staged = 1").run();
   return { staged: staged.length, inserted, remapped, existing, approved: approvedCount, held: heldCount };
 }
@@ -443,14 +458,23 @@ export async function uploadTagRows(sb, db, { batchSize = 500, uploadSource = "l
       markSynced.push([r.url_id, r.tag_slug]);
     }
     if (resolved.length) {
+      // One upsert cannot carry the same (url_id, tag_id) twice: two local slugs can canonicalise
+      // to one production tag, and the API answers "ON CONFLICT DO UPDATE cannot affect row a
+      // second time" for the whole batch. Highest confidence wins.
+      const unique = [...resolved.reduce((m, row) => {
+        const key = `${row.url_id}:${row.tag_id}`;
+        const prior = m.get(key);
+        if (!prior || (row.confidence ?? 0) > (prior.confidence ?? 0)) m.set(key, row);
+        return m;
+      }, new Map()).values()];
       // A dry run counts what it would send and writes nothing — the `synced`
       // mark included, so the same rows are still pending for the real run.
       if (!dryRun) {
-        const { error } = await sb.from("url_tags").upsert(resolved, { onConflict: "url_id, tag_id" });
+        const { error } = await sb.from("url_tags").upsert(unique, { onConflict: "url_id, tag_id" });
         if (error) throw error;
         for (const [urlId, tagSlug] of markSynced) mark.run(urlId, tagSlug);
       }
-      uploaded += resolved.length;
+      uploaded += unique.length;
     }
     lastRowid = rows[rows.length - 1]._rowid;
   }

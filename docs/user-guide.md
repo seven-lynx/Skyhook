@@ -177,8 +177,8 @@ whole `.skyhook/` directory resets all runtime state.
 ## 5. Command reference
 
 Entry point is `node bin/skyhook.js <command>` (also `skyhook` via the
-package.json `bin` entry). The CLI command array has 29 entries, including the
-`status` alias for `list` and `help` (bin/skyhook.js:33-63).
+package.json `bin` entry). The CLI command array has 30 entries, including the
+`status` alias for `list` and `help` (`COMMANDS` in bin/skyhook.js:34-65).
 
 | Command | Syntax and flags |
 |---|---|
@@ -212,7 +212,7 @@ package.json `bin` entry). The CLI command array has 29 entries, including the
 | help | `help [<command>]` |
 
 **Defaults** (from source): `run` and `run-due` use `--parallel` 2; `serve` uses
-port 4173 and host 127.0.0.1 (bin/skyhook.js:945, :948); `app` uses port 0
+port 4173 and host 127.0.0.1 (`cmdServe` in bin/skyhook.js:1052, :1055); `app` uses port 0
 (free); `tag` uses `--batch-size` 25 (config.js:78), `--mode` tag, `--tier` 0,
 and model null (refused if unset); `backup` uses `--keep` 2; `init` uses
 `--provider` stage; `enable` uses `--cadence` weekly; a manifest entry without a
@@ -454,7 +454,7 @@ Assertions worth re-checking, and how to re-prove each one.
 | playwright is an optionalDependency (^1.61.1) | package.json (optionalDependencies.playwright) |
 | MIT, "(c) 2026 seven-lynx" | LICENSE:1-3 |
 | Cadence values hourly/6h/12h/daily/weekly/monthly/manual | seeder-engine.js:62-71; `--help` prints them |
-| 28 command entries including `help` and the `status` alias | bin/skyhook.js:34-63 |
+| 29 command entries including `help` and the `status` alias | `COMMANDS` in bin/skyhook.js:34-65 |
 | serve default 127.0.0.1:4173 | bin/skyhook.js:945, :948 |
 | run parallel default 2 | bin/skyhook.js cmdRun `val(a,"--parallel","2")` |
 | tag batch-size 25, mode tag | bin/skyhook.js cmdTag; config.js:78 |

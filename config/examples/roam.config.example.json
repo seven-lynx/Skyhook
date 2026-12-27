@@ -1,0 +1,30 @@
+{
+  "name": "roam",
+  "userAgent": "Roam-Seeder/1.0 (+https://roamtheweb.app)",
+  "dataDir": ".skyhook/roam",
+  "seedersDir": ".skyhook/roam/seeders",
+  "stagedDir": ".skyhook/roam/staged",
+  "logDir": ".skyhook/roam/logs",
+  "stateDb": ".skyhook/roam/seeder-state.db",
+  "settingsFile": ".skyhook/roam/settings.json",
+  "manifestFile": ".skyhook/roam/seeders-manifest.json",
+  "descriptionsFile": ".skyhook/roam/seeders-descriptions.json",
+  "categoriesFile": ".skyhook/roam/categories.json",
+  "storage": {
+    "provider": "supabase",
+    "schemaFile": ".skyhook/roam/schema.json"
+  },
+  "tagging": {
+    "enabled": true,
+    "model": "qwen2.5-7b-instruct-1m:latest",
+    "promptFile": ".skyhook/roam/tagging-prompt.md",
+    "vocabFile": ".skyhook/roam/tags.json",
+    "worker": {
+      "batchSize": 20
+    }
+  },
+  "pipeline": {
+    "offlineDb": ".skyhook/roam/offline.db",
+    "knownUrlsDb": ".skyhook/roam/known-urls.db"
+  }
+}

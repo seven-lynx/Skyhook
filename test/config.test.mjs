@@ -20,7 +20,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
-import { loadConfig } from "../src/config.js";
+import { configSource, loadConfig } from "../src/config.js";
 import { allowRemote, loadSettings } from "../src/core/settings.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -42,6 +42,31 @@ test("loadConfig parses a skyhook.config.json that starts with a BOM", () => {
   assert.equal(cfg.dataDir, dataDir, "the file's value survives the BOM");
   assert.equal(cfg.userAgent, "BOM/1.0", "the file is read, not discarded");
   assert.equal(cfg.storage.provider, "stage", "keys the file omits still come from the defaults");
+});
+
+test("SKYHOOK_CONFIG names the config file, and opts.file still wins over it", () => {
+  const dir = join(tmp, "named-config");
+  mkdirSync(dir, { recursive: true });
+  const named = join(dir, "profile.json");
+  const other = join(dir, "other.json");
+  writeFileSync(named, JSON.stringify({ userAgent: "named/1.0" }) + "\n");
+  writeFileSync(other, JSON.stringify({ userAgent: "other/1.0" }) + "\n");
+
+  const saved = process.env.SKYHOOK_CONFIG;
+  try {
+    process.env.SKYHOOK_CONFIG = named;
+    assert.equal(loadConfig({ cwd: dir, reload: true }).userAgent, "named/1.0", "the env var selects the file");
+    assert.equal(loadConfig({ cwd: dir, file: other, reload: true }).userAgent, "other/1.0", "an explicit file is nearer");
+    assert.equal(configSource().file, other, "the source names the file it read");
+
+    delete process.env.SKYHOOK_CONFIG;
+    const rootFile = join(dir, "skyhook.config.json");
+    writeFileSync(rootFile, JSON.stringify({ userAgent: "root/1.0" }) + "\n");
+    assert.equal(loadConfig({ cwd: dir, reload: true }).userAgent, "root/1.0", "without the variable it is the root file");
+  } finally {
+    if (saved === undefined) delete process.env.SKYHOOK_CONFIG;
+    else process.env.SKYHOOK_CONFIG = saved;
+  }
 });
 
 test("loadSettings keeps a BOM'd settings.json instead of degrading to {}", () => {

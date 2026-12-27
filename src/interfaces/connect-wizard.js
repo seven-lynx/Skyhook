@@ -350,7 +350,12 @@ export async function runConnectWizard({ cwd = process.cwd(), opts = {} } = {}) 
     columnList = raw.split(",").map((c) => c.trim()).filter(Boolean);
   }
 
-  const configFile = join(cwd, "skyhook.config.json");
+  // The wizard writes the config `loadConfig` would read from this directory: `SKYHOOK_CONFIG`
+  // when it is set (a named profile), the root file otherwise. Read from the environment, not
+  // from `configSource()` - that is one process-wide value, so a caller passing its own `cwd`
+  // would otherwise write the last file some other caller loaded.
+  const named = process.env.SKYHOOK_CONFIG;
+  const configFile = named ? resolve(cwd, named) : join(cwd, "skyhook.config.json");
   const schemaFile = table ? resolveSchemaTarget(cwd, opts.schemaFile) : null;
   const previous = schemaFile ? readJsonConfig(schemaFile) : {};
   const priorColumns = previous.columns && typeof previous.columns === "object" ? previous.columns : {};

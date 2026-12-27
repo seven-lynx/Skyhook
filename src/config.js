@@ -169,7 +169,10 @@ const PATH_KEYS = [
 export function loadConfig(opts = {}) {
   if (_config && !opts.reload) return _config;
   const cwd = opts.cwd || process.cwd();
-  const file = opts.file || join(cwd, "skyhook.config.json");
+  // `SKYHOOK_CONFIG` is the named config: a second project in one checkout keeps its own
+  // profile file instead of renaming the root one, and every path key still resolves
+  // against the working directory, so the profile can point at its own tree.
+  const file = opts.file || process.env.SKYHOOK_CONFIG || join(cwd, "skyhook.config.json");
   let user = {};
   const found = existsSync(file);
   if (found) {

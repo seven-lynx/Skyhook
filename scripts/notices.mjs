@@ -107,7 +107,10 @@ export function checkNotices(root = ROOT) {
   const wanted = renderNotices(JSON.parse(readFileSync(path.join(root, LOCK), "utf8")));
   if (!existsSync(here)) return { ok: false, reason: `${OUT} is missing` };
   const have = readFileSync(here, "utf8");
-  if (have !== wanted) return { ok: false, reason: `${OUT} is stale against ${LOCK}` };
+  // A Windows checkout with `core.autocrlf=true` hands the file back with CRLF while the renderer
+  // emits LF, so a byte comparison failed on every such checkout and the check reported a stale
+  // file whose content was correct. Line endings are not the fact this check is about.
+  if (have.split("\r\n").join("\n") !== wanted) return { ok: false, reason: `${OUT} is stale against ${LOCK}` };
   return { ok: true, reason: `${OUT} matches ${LOCK}` };
 }
 

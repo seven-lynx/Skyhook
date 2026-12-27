@@ -15,7 +15,7 @@ import {
   ensureDedupeSchema, prepareDedupeUpsert, runDedupeUpsert, dedupeFields,
 } from "./dedupe.js";
 
-async function sbClient(config) {
+export async function sbClient(config) {
   const { createClient } = await import("@supabase/supabase-js");
   if (!config.storage?.url || !config.storage?.serviceRoleKey) {
     throw new Error("storage.url and storage.serviceRoleKey are required (set SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY in .env).");
@@ -25,12 +25,31 @@ async function sbClient(config) {
   });
 }
 
-function openOffline(config) {
+export function openOffline(config) {
   const p = config.pipeline?.offlineDb;
   if (!p) throw new Error("pipeline.offlineDb is not configured");
-  if (!existsSync(p)) throw new Error(`Offline DB not found: ${p}. Run a full export first.`);
+  // A fresh data directory has no file: a pull or an import into one is the first command a new
+  // profile runs. Refusing here is what made `pull` and `import-staged` both answer "run a full
+  // export first" on a directory that had never been exported - the export being refused.
+  const fresh = !existsSync(p);
+  mkdirSync(dirname(p), { recursive: true });
   const db = new Database(p);
   db.pragma("journal_mode = WAL");
+  if (fresh) {
+    // Types matter: `approved = 1` and `inactive = 0` are integer comparisons, and a TEXT column
+    // holding '1.0' matches neither - the tag queue then answers "0 eligible" over a full DB.
+    const TEXT_COLS = [
+      "id", "url", "title", "description", "og_image_url", "category_id", "subcategory_id",
+      "source", "language", "published_at", "created_at", "domain",
+    ];
+    const NUM_COLS = { seeder_score: "REAL", wilson_score: "REAL", approved: "INTEGER", inactive: "INTEGER" };
+    const cols = [
+      ...TEXT_COLS.map((c) => `"${c}" TEXT`),
+      ...Object.entries(NUM_COLS).map(([c, t]) => `"${c}" ${t}`),
+    ].join(", ");
+    db.exec(`CREATE TABLE urls (${cols}, is_staged INTEGER DEFAULT 0, PRIMARY KEY (id))`);
+    db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_urls_url_uniq ON urls(url)");
+  }
   return db;
 }
 
@@ -113,7 +132,10 @@ async function pullUrls(sb, db, { force = false, max = null }) {
     }
   });
 
-  const taggedIds = new Set(db.prepare("SELECT url_id FROM local_url_tags").all().map((r) => r.url_id));
+  // A fresh offline DB has no tag tables yet - the worker creates them on its first pass.
+  // "Untagged only" with no table means every row is untagged, not a crash on the way there.
+  const hasTagTable = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='local_url_tags'").get();
+  const taggedIds = new Set(hasTagTable ? db.prepare("SELECT url_id FROM local_url_tags").all().map((r) => r.url_id) : []);
   const existingIds = new Set(db.prepare("SELECT id FROM urls").all().map((r) => r.id));
 
   const PAGE = 2000;
@@ -294,9 +316,12 @@ export async function pullOffline({ config, force = false, max = null, indexOnly
 }
 
 // ── 4. Upload staged URLs → storage (remap local UUID → production id) ─────
-async function uploadStagedUrls(sb, db, { dryRun = false }) {
+export async function uploadStagedUrls(sb, db, { dryRun = false }) {
   const staged = db.prepare("SELECT * FROM urls WHERE is_staged = 1").all();
-  if (!staged.length) return { staged: 0, inserted: 0, remapped: 0, existing: 0 };
+  // The rerun that confirms there is nothing left is the common path, and it reads the same
+  // fields as a full run: an early return missing `approved`/`held` threw a TypeError from the
+  // summary line the moment the batch was empty.
+  if (!staged.length) return { staged: 0, inserted: 0, remapped: 0, existing: 0, approved: 0, held: 0 };
 
   const TAG_TABLES = ["local_url_tags", "local_url_attributes", "local_url_quality"];
   const remap = db.transaction((fromId, toId) => {
@@ -311,13 +336,24 @@ async function uploadStagedUrls(sb, db, { dryRun = false }) {
   let existing = 0, remapped = 0;
   // One round trip per CHUNK, not per row: a 180k-row import otherwise spends
   // 180k queries before it inserts anything.
-  const CHUNK = 100;
+  // 25, not 100: a `.in()` list of 100 long URLs builds a 10-13 KB query string, and the project
+  // drops the connection on it while the same rows succeed in smaller groups.
+  const CHUNK = 25;
   const idByUrl = new Map();
+  // A dropped keep-alive socket is not a verdict about the rows: the same chunk succeeds on a
+  // second try, and one refused connection used to abort a dry run before it printed a number.
+  const existingIn = async (chunk) => {
+    for (let attempt = 1; ; attempt++) {
+      const { data, error } = await sb.from("urls").select("id, url").in("url", chunk);
+      if (!error) return data || [];
+      if (attempt >= 3) throw new Error(`Existence check failed: ${error.message}`);
+      await new Promise((r) => setTimeout(r, 500 * attempt));
+    }
+  };
   for (let i = 0; i < staged.length; i += CHUNK) {
     const chunk = staged.slice(i, i + CHUNK).map((r) => r.url);
-    const { data, error } = await sb.from("urls").select("id, url").in("url", chunk);
-    if (error) throw new Error(`Existence check failed: ${error.message}`);
-    for (const r of data || []) idByUrl.set(r.url, r.id);
+    const data = await existingIn(chunk);
+    for (const r of data) idByUrl.set(r.url, r.id);
   }
   for (const r of staged) {
     const realId = idByUrl.get(r.url);
@@ -330,25 +366,82 @@ async function uploadStagedUrls(sb, db, { dryRun = false }) {
   }
 
   let inserted = 0;
-  const BATCH = 500;
-  for (let i = 0; i < toInsert.length; i += BATCH) {
-    const batch = toInsert.slice(i, i + BATCH).map((r) => ({
-      id: r.id, url: r.url, title: r.title ?? null, description: r.description ?? null,
+  // Approval is a decision, not a constant. A row the target should not serve yet is uploaded with
+  // `approved = false` rather than dropped: the row keeps its identity and its tags, and the URL is
+  // in the dedupe index either way. `skyhook promote` is the way back - the upsert cannot flip it.
+  // Both tag tables may be absent on a data directory that never ran `tag`, which is a legitimate
+  // upload: every row is then untagged and none can be approved.
+  const tagTable = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='local_url_tags'").get();
+  const tagSlugs = tagTable
+    ? db.prepare("SELECT tag_slug FROM local_url_tags WHERE url_id = ?")
+    : { all: () => [] };
+  const qualityTable = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='local_url_quality'").get();
+  const qualityOf = qualityTable
+    ? db.prepare("SELECT * FROM local_url_quality WHERE url_id = ?")
+    : { get: () => null };
+  // A tag that the target vocabulary does not hold is skipped by uploadTagRows, so it cannot be
+  // the reason a row is approved: approval and the tag upload have to agree on what "has a tag"
+  // means. A failed lookup holds every row, which is the safe direction to be wrong in.
+  const { data: tagRows, error: tagLookupError } = await sb.from("tags").select("id, slug");
+  const targetTags = tagLookupError ? null : new Set((tagRows || []).map((t) => t.slug));
+  const approve = (r) => {
+    if (!targetTags) return false;                             // cannot verify the vocabulary
+    if (!tagSlugs.all(r.id).some((t) => targetTags.has(t.tag_slug))) return false; // no tag that resolves
+    if (!qualityTable) return false;                           // never assessed
+    const q = qualityOf.get(r.id);
+    if (!q) return false;
+    if (q.quality_score <= 2) return false;
+    if (q.is_spam || q.is_parked || q.is_paywalled || q.is_thin || q.is_broken) return false;
+    return true;
+  };
+  let approvedCount = 0, heldCount = 0;
+  const rowsFor = (r) => {
+    const ok = approve(r);
+    if (ok) approvedCount++; else heldCount++;
+    return {
+      id: r.id, url: r.url,
+      // `original_url` is never carried locally - neither PULL_COLS nor FIELD_TO_COL has it - so the
+      // fetch URL is the only value there is. A target that declares the column NOT NULL rejects the
+      // whole batch without it, which is how this line was found.
+      original_url: r.original_url ?? r.url,
+      title: r.title ?? null, description: r.description ?? null,
       og_image_url: r.og_image_url ?? null, category_id: r.category_id ?? null,
       subcategory_id: r.subcategory_id ?? null, source: r.source ?? "manual",
       language: r.language ?? "en", published_at: r.published_at ?? null,
       seeder_score: typeof r.seeder_score === "number" ? r.seeder_score : 0,
-      approved: true,
-    }));
+      approved: ok,
+    };
+  };
+  const BATCH = 500;
+  let failedBatches = 0;
+  let firstError = null;
+  for (let i = 0; i < toInsert.length; i += BATCH) {
+    const batch = toInsert.slice(i, i + BATCH).map(rowsFor);
     if (!dryRun) {
       const { error } = await sb.from("urls").upsert(batch, { onConflict: "url", ignoreDuplicates: true });
-      if (error) console.error(`  ❌ Insert error: ${error.message}`);
+      if (error) {
+        // A rejected batch is not a written row. The staged flag is cleared only when every batch
+        // landed, or a rerun after a failure would find nothing to send and report success.
+        failedBatches++;
+        firstError ??= error.message;
+        console.error(`  ❌ Insert error: ${error.message}`);
+      } else {
+        inserted += batch.length;
+      }
     }
-    inserted += batch.length;
+    if (dryRun) inserted += batch.length;
   }
 
+  if (failedBatches) {
+    const err = new Error(`${failedBatches} of ${Math.ceil(toInsert.length / BATCH)} insert batch(es) were rejected: ${firstError}`);
+    // The count a caller can trust after a rejection: only the batches that landed.
+    err.inserted = inserted;
+    err.approved = approvedCount;
+    err.held = heldCount;
+    throw err;
+  }
   if (!dryRun) db.prepare("UPDATE urls SET is_staged = 0 WHERE is_staged = 1").run();
-  return { staged: staged.length, inserted, remapped, existing };
+  return { staged: staged.length, inserted, remapped, existing, approved: approvedCount, held: heldCount };
 }
 
 // ── 5. Upload local tags/attributes/quality → storage ───────────────────────
@@ -357,6 +450,19 @@ async function uploadStagedUrls(sb, db, { dryRun = false }) {
 // the rows it just sent, so those rows leave the `synced = 0` predicate; an
 // OFFSET cursor then steps over an equal number of still-unsynced rows, and one
 // pass uploads about half its backlog.
+/** Add the `synced` column to whichever local tag tables exist, and to no others. */
+export function ensureSyncedColumns(db) {
+  const added = [];
+  for (const table of ["local_url_tags", "local_url_attributes", "local_url_quality"]) {
+    // `PRAGMA table_info` on a table that does not exist answers an empty list, so the loop used
+    // to run `ALTER TABLE` on nothing and crash an upload whose local DB had never been tagged.
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+    if (!cols.length) continue;
+    if (!cols.includes("synced")) { db.exec(`ALTER TABLE ${table} ADD COLUMN synced INTEGER DEFAULT 0`); added.push(table); }
+  }
+  return added;
+}
+
 function unsyncedPager(db, table, columns, batchSize) {
   const sql = `SELECT rowid AS _rowid, ${columns} FROM ${table}
                WHERE (synced = 0 OR synced IS NULL) AND rowid > ?
@@ -389,14 +495,23 @@ export async function uploadTagRows(sb, db, { batchSize = 500, uploadSource = "l
       markSynced.push([r.url_id, r.tag_slug]);
     }
     if (resolved.length) {
+      // One upsert cannot carry the same (url_id, tag_id) twice: two local slugs can canonicalise
+      // to one production tag, and the API answers "ON CONFLICT DO UPDATE cannot affect row a
+      // second time" for the whole batch. Highest confidence wins.
+      const unique = [...resolved.reduce((m, row) => {
+        const key = `${row.url_id}:${row.tag_id}`;
+        const prior = m.get(key);
+        if (!prior || (row.confidence ?? 0) > (prior.confidence ?? 0)) m.set(key, row);
+        return m;
+      }, new Map()).values()];
       // A dry run counts what it would send and writes nothing — the `synced`
       // mark included, so the same rows are still pending for the real run.
       if (!dryRun) {
-        const { error } = await sb.from("url_tags").upsert(resolved, { onConflict: "url_id, tag_id" });
+        const { error } = await sb.from("url_tags").upsert(unique, { onConflict: "url_id, tag_id" });
         if (error) throw error;
         for (const [urlId, tagSlug] of markSynced) mark.run(urlId, tagSlug);
       }
-      uploaded += resolved.length;
+      uploaded += unique.length;
     }
     lastRowid = rows[rows.length - 1]._rowid;
   }
@@ -468,11 +583,7 @@ export async function uploadOffline({ config, dryRun = false, batchSize = 500 })
   const sb = await sbClient(config);
   const db = openOffline(config);
   try {
-    // Ensure synced columns exist on the local tag tables.
-    for (const table of ["local_url_tags", "local_url_attributes", "local_url_quality"]) {
-      const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
-      if (!cols.includes("synced")) db.exec(`ALTER TABLE ${table} ADD COLUMN synced INTEGER DEFAULT 0`);
-    }
+    ensureSyncedColumns(db);
 
     if (dryRun) console.log("Dry run — nothing is written; the counts report what a real upload would send.");
     const enums = enumTable(config);
@@ -482,6 +593,7 @@ export async function uploadOffline({ config, dryRun = false, batchSize = 500 })
     console.log("Uploading staged URLs…");
     const urls = await uploadStagedUrls(sb, db, { dryRun });
     console.log(`  ${urls.staged.toLocaleString()} staged, ${urls.inserted.toLocaleString()} new, ${urls.existing.toLocaleString()} existing (${urls.remapped} remapped)`);
+    console.log(`  approved ${urls.approved.toLocaleString()}, held back (approved = false) ${urls.held.toLocaleString()}`);
 
     console.log("Uploading tags…");
     const tags = await uploadTagRows(sb, db, { batchSize, uploadSource, dryRun });

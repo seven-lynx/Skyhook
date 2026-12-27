@@ -230,6 +230,14 @@ function parseResponse(raw, urlCount, validTags, table = enumTable()) {
     const tags = canonicalizeTagList(r.tags, validTags, (from, to) => {
       console.warn(`  ->  tag "${from}" -> "${to}"`);
     });
+    // A slug the vocabulary does not hold vanishes silently, which makes "the model returned
+    // nothing" and "the vocabulary rejected a good slug" the same observation. This names them.
+    if (process.env.SKYHOOK_TAG_DEBUG === "1" && Array.isArray(r.tags)) {
+      const kept = new Set(tags.map((t) => t.slug));
+      const raw = r.tags.map((t) => t?.slug).filter(Boolean);
+      const dropped = raw.filter((s) => !kept.has(s) && !validTags?.includes(s));
+      if (dropped.length) console.log(`  [debug] rejected slugs: ${dropped.join(", ")}`);
+    }
 
     const attrs = r.attributes || {};
     const audience = enumValue(table, "audience_level", attrs.audience_level) ?? "general";

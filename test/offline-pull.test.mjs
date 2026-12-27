@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import Database from "better-sqlite3";
-import { pullOffline } from "../src/core/offline-pipeline.js";
+import { openOffline, pullOffline } from "../src/core/offline-pipeline.js";
 
 const root = process.cwd();
 
@@ -55,6 +55,24 @@ const config = (dbPath, dir) => ({
   storage: { url: "http://127.0.0.1:9/stub", serviceRoleKey: "stub-key" },
   pipeline: { offlineDb: dbPath },
   dataDir: dir,
+});
+
+test("a fresh offline DB is created with typed columns, not all TEXT", () => {
+  const dir = join(root, `.tmp-offline-fresh-${process.pid}`);
+  const dbPath = join(dir, "offline.db");
+  mkdirSync(dir, { recursive: true });
+  const db = openOffline({ pipeline: { offlineDb: dbPath } });
+  try {
+    const type = (name) => db.prepare("PRAGMA table_info(urls)").all().find((c) => c.name === name)?.type;
+    assert.equal(type("approved"), "INTEGER", "`approved = 1` is an integer comparison");
+    assert.equal(type("inactive"), "INTEGER");
+    assert.equal(type("url"), "TEXT");
+    db.prepare("INSERT INTO urls (id, url, approved, inactive) VALUES (?, ?, ?, ?)").run("x", "https://a.example/z", 1, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) c FROM urls WHERE approved = 1 AND inactive = 0").get().c, 1, "the tag queue's predicate matches");
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
 });
 
 const ONE_URL = { id: "u1", url: "https://a.example/x", title: "A page", approved: true, inactive: false };

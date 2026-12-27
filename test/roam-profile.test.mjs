@@ -78,7 +78,7 @@ test("the runner sets SKYHOOK_CONFIG and reads the env file by name, never a val
   const tmp = join(root, `.tmp-roam-runner-${process.pid}`);
   mkdirSync(tmp, { recursive: true });
   const envFile = join(tmp, ".env");
-  writeFileSync(envFile, "SUPABASE_URL=https://example.supabase.co\nSUPABASE_SERVICE_ROLE_KEY=sb_secret_do_not_print\n");
+  writeFileSync(envFile, "SUPABASE_URL=https://example.supabase.co\nSUPABASE_SERVICE_ROLE_KEY=example-value-only\n");
   const run = (args) => spawnSync(process.execPath, [runnerFile, ...args], {
     cwd: tmp,
     encoding: "utf8",
@@ -91,7 +91,7 @@ test("the runner sets SKYHOOK_CONFIG and reads the env file by name, never a val
     assert.equal(printed.status, 0, printed.stderr);
     assert.match(printed.stdout, /config\s+.*\.skyhook[\\/]roam[\\/]profile\.json/);
     assert.match(printed.stdout, /SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY/);
-    assert.ok(!printed.stdout.includes("sb_secret_do_not_print"), "the value is never printed");
+    assert.ok(!printed.stdout.includes("example-value-only"), "the value is never printed");
 
     const noConfig = run(["storage", "test"]);
     assert.equal(noConfig.status, 1, "a missing profile config is refused");

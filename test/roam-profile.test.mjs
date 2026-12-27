@@ -9,7 +9,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "fs";
+import { readFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "fs";
+import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
 import { loadConfig } from "../src/config.js";
@@ -17,6 +18,7 @@ import { loadConfig } from "../src/config.js";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const templateFile = join(root, "config", "examples", "roam.config.example.json");
 const docFile = join(root, "docs", "roam-profile.md");
+const runnerFile = join(root, "scripts", "run-roam-feed.mjs");
 
 const read = (file) => readFileSync(file, "utf8");
 
@@ -70,6 +72,40 @@ test("the profile carries no credential", () => {
 test(".skyhook/ is gitignored, so the profile cannot be committed", () => {
   const ignored = read(join(root, ".gitignore")).split(/\r?\n/).map((l) => l.trim());
   assert.ok(ignored.includes(".skyhook/"), ".gitignore lists .skyhook/");
+});
+
+test("the runner sets SKYHOOK_CONFIG and reads the env file by name, never a value", () => {
+  const tmp = join(root, `.tmp-roam-runner-${process.pid}`);
+  mkdirSync(tmp, { recursive: true });
+  const envFile = join(tmp, ".env");
+  writeFileSync(envFile, "SUPABASE_URL=https://example.supabase.co\nSUPABASE_SERVICE_ROLE_KEY=sb_secret_do_not_print\n");
+  const run = (args) => spawnSync(process.execPath, [runnerFile, ...args], {
+    cwd: tmp,
+    encoding: "utf8",
+    timeout: 30_000,
+    env: { ...process.env, ROAM_ENV_FILE: envFile, SKYHOOK_CONFIG: "" },
+  });
+
+  try {
+    const printed = run(["--print"]);
+    assert.equal(printed.status, 0, printed.stderr);
+    assert.match(printed.stdout, /config\s+.*\.skyhook[\\/]roam[\\/]profile\.json/);
+    assert.match(printed.stdout, /SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY/);
+    assert.ok(!printed.stdout.includes("sb_secret_do_not_print"), "the value is never printed");
+
+    const noConfig = run(["storage", "test"]);
+    assert.equal(noConfig.status, 1, "a missing profile config is refused");
+    assert.match(noConfig.stderr, /no config at/);
+
+    const noEnv = spawnSync(process.execPath, [runnerFile, "storage", "test"], {
+      cwd: tmp, encoding: "utf8", timeout: 30_000,
+      env: { ...process.env, ROAM_ENV_FILE: join(tmp, "absent.env"), SKYHOOK_CONFIG: templateFile },
+    });
+    assert.equal(noEnv.status, 1, "a missing env file is refused");
+    assert.match(noEnv.stderr, /SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
 });
 
 test("the guide ships and names what the example sets", () => {

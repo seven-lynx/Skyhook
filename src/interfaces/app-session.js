@@ -97,13 +97,35 @@ function dialHost(host) {
   return host;
 }
 
-/** Poll `/api/health` until it answers `{ ok: true }`, or fail with why not. */
-async function waitForHealth(baseUrl, timeoutMs) {
+/**
+ * How long a session may take to answer its first `/api/health`.
+ *
+ * The route builds the seeder index and reads one state row per seeder, so the
+ * first call after an idle night is the slow one: on a 1.6 GB `offline.db` and a
+ * 446 MB `known-urls.db` it took longer than 5000 ms, the sidecar declared itself
+ * unhealthy and exited 1 while the server was working. A minute is "a cold index
+ * read on the largest data root we know of", not a round number - it is long
+ * enough that a slow disk is not a failed launch, and short enough that a server
+ * that will never answer still ends in a failure page a person can read.
+ */
+export const HEALTH_BUDGET_MS = 60_000;
+
+/**
+ * Poll `/api/health` until it answers `{ ok: true }`, or fail with why not.
+ *
+ * One attempt may use the whole remaining budget. Aborting a request on a fixed
+ * short clock and immediately asking again cannot help: the second call rebuilds
+ * the same index the first was already paying for, so a 1000 ms abort turned a
+ * slow answer into a permanent one. The loop is here for the other failure - a
+ * socket that refuses while the listener comes up - which fails fast.
+ */
+export async function waitForHealth(baseUrl, timeoutMs = HEALTH_BUDGET_MS) {
   const deadline = Date.now() + timeoutMs;
   let last = "no answer";
   while (Date.now() < deadline) {
     try {
-      const res = await fetch(`${baseUrl}/api/health`, { signal: AbortSignal.timeout(1000) });
+      const remaining = Math.max(1, deadline - Date.now());
+      const res = await fetch(`${baseUrl}/api/health`, { signal: AbortSignal.timeout(remaining) });
       if (res.ok && (await res.json())?.ok) return;
       last = `health answered ${res.status}`;
     } catch (err) {
@@ -125,7 +147,7 @@ export async function startAppSession({
   port = 0,
   host = "127.0.0.1",
   dataDir,
-  healthTimeoutMs = 5000,
+  healthTimeoutMs = HEALTH_BUDGET_MS,
 } = {}) {
   const dir = dataDir || getConfig().dataDir;
   mkdirSync(dir, { recursive: true });

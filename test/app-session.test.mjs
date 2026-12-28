@@ -15,6 +15,8 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync, rmSync, existsSync } from "fs";
+import { createServer } from "http";
+import { once } from "events";
 import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
 import { loadConfig } from "../src/config.js";
@@ -108,4 +110,58 @@ test("app session: a lock left by a dead session is reclaimed", async () => {
   const session = await startAppSession({ dataDir });
   await session.close();
   assert.equal(existsSync(lockPath), false);
+});
+
+/**
+ * A fake `/api/health` that answers `delayMs` after each request.
+ *
+ * The real slow call is the first one after an idle night, on the state database
+ * of a large data root - a fixture cannot reproduce that, and a test may not read
+ * the owner's data directory. What it can reproduce is the shape: an answer that
+ * arrives after the old per-request abort had already given up.
+ */
+async function lateHealthServer(delayMs) {
+  const counts = { requests: 0 };
+  const server = createServer((_req, res) => {
+    counts.requests += 1;
+    setTimeout(() => {
+      res.writeHead(200, { "content-type": "application/json", connection: "close" });
+      res.end(JSON.stringify({ ok: true }));
+    }, delayMs);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return { server, counts, baseUrl: `http://127.0.0.1:${server.address().port}` };
+}
+
+test("app session: a health answer slower than a second is waited on, not re-asked", async () => {
+  const { waitForHealth } = await import("../src/interfaces/app-session.js");
+  const { server, counts, baseUrl } = await lateHealthServer(1800);
+
+  try {
+    await waitForHealth(baseUrl, 4000);
+    assert.equal(counts.requests, 1, "the first late answer is the one that counts");
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test("app session: a health route that never answers still ends inside the budget", async () => {
+  const { waitForHealth } = await import("../src/interfaces/app-session.js");
+  const silent = createServer(() => {}); // holds the request open, never writes
+  silent.listen(0, "127.0.0.1");
+  await once(silent, "listening");
+  const started = Date.now();
+
+  try {
+    await assert.rejects(
+      () => waitForHealth(`http://127.0.0.1:${silent.address().port}`, 600),
+      /did not become healthy/,
+    );
+    assert.ok(Date.now() - started < 3000, "the budget ends the wait, not the socket");
+  } finally {
+    silent.closeAllConnections();
+    silent.close();
+  }
 });

@@ -54,6 +54,11 @@ One identity, not two: the window's own title bar carries the name and the icon,
 command bar drops its brand block inside the app. The same page in a browser still shows it, and the
 API endpoint remains in the status bar (`#statusEndpoint`) either way.
 
+On a cold start the window can take a few seconds to appear. The first `/api/health` builds the whole
+seeder index and reads one state row per seeder, so a large data root on an idle disk is slower than
+the route ever is once warm; the app waits up to a minute for that first answer instead of calling a
+slow launch a failed one.
+
 ## Where the data lives
 
 State lives under the app's own data directory, **not** beside the installer and **not** in the

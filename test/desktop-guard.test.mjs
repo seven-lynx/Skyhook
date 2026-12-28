@@ -1293,3 +1293,80 @@ test("guard: the version rule refuses a manifest the bump left behind", () => {
   assert.equal(missing.agree, false);
 });
 
+/**
+ * The launch record: a release build writes its stderr nowhere.
+ *
+ * On 2026-12-28 the installed app was alive with a tray icon and no window. The one sentence
+ * that explained it - the sidecar's own `did not become healthy` - went to a stream
+ * `windows_subsystem = "windows"` discards, and `open_failure`'s `Err` went with it. None of
+ * this Rust runs in CI, so the wiring is read in `main.rs`: one function appends the line,
+ * the sidecar's stderr and the failed-start reason go through it, the reason also reaches the
+ * screen, and the page a person is shown is a file rather than a scheme Chromium refuses.
+ */
+function startRecordWiring({ mainRs }) {
+  return {
+    oneWriter: /fn shell_log\(app: &AppHandle, line: &str\)/.test(mainRs),
+    writerLandsWhereTheLogsAre:
+      mainRs.includes('plain_path(&dir).join(".skyhook").join("logs")')
+      && mainRs.includes('logs.join("shell.log")'),
+    sidecarStderrKept: /CommandEvent::Stderr\(bytes\) => \{\s*shell_log\(/.test(mainRs),
+    reasonIsLogged: mainRs.includes('shell_log(app, &format!("could not start: {reason}"));'),
+    // The arm `setup` takes when `spawn_sidecar` fails: the reason is handed on, not printed.
+    failedStartReachesIt: mainRs.includes("open_failure(&handle, &err);"),
+    pageIsAFile: mainRs.includes('format!("file:///{href}")'),
+    noDataPage: !mainRs.includes("data:text/html"),
+    // A window is not the async runtime's to make, and a build that fails says so.
+    windowOnTheMainThread: /fn open_failure[\s\S]{0,900}?run_on_main_thread/.test(mainRs)
+      && mainRs.includes("the failure window did not open:"),
+  };
+}
+
+test("guard: a launch that fails writes its reason to the data root's log", () => {
+  assert.deepEqual(
+    startRecordWiring({ mainRs: readFileSync(shellMain, "utf8") }),
+    {
+      oneWriter: true,
+      writerLandsWhereTheLogsAre: true,
+      sidecarStderrKept: true,
+      reasonIsLogged: true,
+      failedStartReachesIt: true,
+      pageIsAFile: true,
+      noDataPage: true,
+      windowOnTheMainThread: true,
+    },
+    "a start that produces no window leaves a line under .skyhook/logs",
+  );
+});
+
+test("guard: the start-record rule refuses the silent launch it replaced", () => {
+  const base = readFileSync(shellMain, "utf8");
+  const wiring = (mainRs) => startRecordWiring({ mainRs });
+
+  // 1. The arm that discarded the reason: `eprintln!` and an `Err` nobody reads.
+  const silent = base.replace(
+    "open_failure(&handle, &err);",
+    'eprintln!("sidecar: {err}");',
+  );
+  assert.notEqual(silent, base, "the failure arm still hands the reason on");
+  assert.equal(wiring(silent).failedStartReachesIt, false);
+
+  // 2. The page it showed: a `data:` document, the scheme the webview refuses at top level.
+  const dataPage = base.replace(
+    'format!("file:///{href}")',
+    'format!("data:text/html,{reason}")',
+  );
+  assert.notEqual(dataPage, base, "the page URL is still built in one place");
+  const refused = wiring(dataPage);
+  assert.equal(refused.pageIsAFile, false);
+  assert.equal(refused.noDataPage, false);
+
+  // 3. A log with no sidecar lines in it is a file that explains nothing on the one launch
+  //    that matters, because the reason arrives on the child's stderr.
+  const noStderr = base.replace(
+    /CommandEvent::Stderr\(bytes\) => \{\s*shell_log\([\s\S]*?\n            \}/,
+    "",
+  );
+  assert.notEqual(noStderr, base, "the stderr arm is still its own block");
+  assert.equal(wiring(noStderr).sidecarStderrKept, false);
+});
+

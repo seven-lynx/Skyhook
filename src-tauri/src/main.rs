@@ -254,13 +254,16 @@ async fn spawn_sidecar(app: &AppHandle, token: &str) -> Result<(CommandChild, Si
     // Which runtime and which script, in the app's own log: an installed build's only
     // audit trail for the ABI it runs (DC6), and the first line to read when a sidecar
     // refuses to start.
-    eprintln!(
-        "sidecar: launching {} {}",
-        runtime
-            .as_ref()
-            .map(|exe| exe.display().to_string())
-            .unwrap_or_else(|| "node (PATH)".to_string()),
-        script.display()
+    shell_log(
+        app,
+        &format!(
+            "sidecar: launching {} {}",
+            runtime
+                .as_ref()
+                .map(|exe| exe.display().to_string())
+                .unwrap_or_else(|| "node (PATH)".to_string()),
+            script.display()
+        ),
     );
     let (mut events, child) = builder
         .args([
@@ -292,7 +295,10 @@ async fn spawn_sidecar(app: &AppHandle, token: &str) -> Result<(CommandChild, Si
                 }
             }
             CommandEvent::Stderr(bytes) => {
-                eprintln!("sidecar: {}", String::from_utf8_lossy(&bytes).trim_end());
+                shell_log(
+                    app,
+                    &format!("sidecar: {}", String::from_utf8_lossy(&bytes).trim_end()),
+                );
             }
             CommandEvent::Terminated(payload) => {
                 return Err(format!(
@@ -524,6 +530,31 @@ fn set_check_on_launch(app: &AppHandle, enabled: bool) -> Result<(), String> {
 fn update_status_file(app: &AppHandle) -> Option<PathBuf> {
     let dir = app.path().app_data_dir().ok()?;
     Some(plain_path(&dir).join("update.status.json"))
+}
+
+/// One line about this launch, in the log directory the sidecar's own logs share.
+///
+/// A release build is `windows_subsystem = "windows"`, so every `eprintln!` in this file —
+/// including the sidecar's stderr, which is forwarded here — is written to a stream nobody
+/// holds. On 2026-12-28 a launch that produced no window said why exactly once, on that
+/// stream: the owner was left with a tray icon and nothing to read. This is where the next
+/// one is written, under the data root's `.skyhook\logs`, beside the run logs the menu opens.
+/// Best effort on purpose — a log that fails must not become the failure.
+fn shell_log(app: &AppHandle, line: &str) {
+    eprintln!("shell: {line}");
+    let Some(dir) = app.path().app_data_dir().ok() else {
+        return;
+    };
+    let logs = plain_path(&dir).join(".skyhook").join("logs");
+    if fs::create_dir_all(&logs).is_err() {
+        return;
+    }
+    let entry = format!("{} {line}\n", iso8601(SystemTime::now()));
+    let _ = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(logs.join("shell.log"))
+        .and_then(|mut file| file.write_all(entry.as_bytes()));
 }
 
 /// Record one step of an update, and say it on stderr as well.
@@ -786,7 +817,7 @@ fn check_updates(app: &AppHandle, mode: CheckMode) {
 /// *Check for updates now* and from a failure the person asked about. The page carries a
 /// sentence and no control, so every navigation such a window never makes is allowed.
 fn open_notice(app: &AppHandle, heading: &str, body: &str) {
-    open_update_window(app, heading, text_page(heading, body), |_| true);
+    open_update_window(app, heading, "notice.html", text_html(heading, body), |_| true);
 }
 
 /// Build the notice window on the main thread, with the page and the navigation rule given.
@@ -795,19 +826,23 @@ fn open_notice(app: &AppHandle, heading: &str, body: &str) {
 /// `update` so it never collides with the dashboard's `main`, and a second click replaces
 /// the notice already open rather than failing on a label that exists.
 ///
-/// `allow` is how an interactive page answers back. The window is a `data:` document: it is
-/// granted no IPC (`capabilities/default.json`) and this shell registers no command for it to
-/// call, so a link is the only channel out of it — and returning `false` cancels the
+/// `allow` is how an interactive page answers back. The window is a file this shell wrote, so
+/// it is granted no IPC (`capabilities/default.json`) and this shell registers no command for
+/// it to call: a link is the only channel out of it, and returning `false` cancels the
 /// navigation before any request leaves the machine.
 fn open_update_window(
     app: &AppHandle,
     heading: &str,
-    page: String,
+    file_name: &str,
+    html: String,
     allow: impl Fn(&Url) -> bool + Send + 'static,
 ) {
-    let Some(url) = Url::parse(&page).ok() else {
-        eprintln!("update: cannot build the notice page");
-        return;
+    let url = match page_url(app, file_name, html) {
+        Ok(url) => url,
+        Err(err) => {
+            shell_log(app, &format!("cannot write the notice page: {err}"));
+            return;
+        }
     };
     let handle = app.clone();
     let title = heading.to_string();
@@ -825,11 +860,11 @@ fn open_update_window(
             Ok(window) => {
                 let _ = window.set_focus();
             }
-            Err(err) => eprintln!("update: {err}"),
+            Err(err) => shell_log(&handle, &format!("the notice window did not open: {err}")),
         }
     });
     if let Err(err) = queued {
-        eprintln!("update: {err}");
+        shell_log(app, &format!("cannot reach the main thread: {err}"));
     }
 }
 
@@ -841,7 +876,13 @@ fn open_update_window(
 /// starts the download, and `test/desktop-guard.test.mjs` guards exactly that wiring.
 fn open_update_prompt(app: &AppHandle, current: &str, version: &str) {
     let heading = format!("Update {version} available");
-    open_update_window(app, &heading, offer_page(current, version), offer_navigation(app));
+    open_update_window(
+        app,
+        &heading,
+        "update-offer.html",
+        offer_html(current, version),
+        offer_navigation(app),
+    );
 }
 
 /// Where the offer's own links go — and the one place a click becomes an install.
@@ -936,43 +977,46 @@ fn escape_html(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
-/// A `data:` URL holding one page, percent-encoded by hand — no crate for eight lines.
-fn data_url(html: String) -> String {
-    let mut url = String::from("data:text/html;charset=utf-8,");
-    for byte in html.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-            url.push(byte as char);
-        } else {
-            url.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    url
-}
-
-/// An escaped `data:` page: a window that carries a sentence instead of a blank frame.
+/// A page as HTML, ready to be written to a file and read back by a webview.
 ///
-/// `WebviewUrl::External` accepts a `data:` URL, which is how the shell says something
-/// without shipping a second HTML tree — the failure window has done it since the first
-/// installable build, and an update notice is the same shape with different words.
-fn text_page(heading: &str, body: &str) -> String {
-    let html = format!(
+/// The pages this shell shows are files, not `data:` URLs: a top-level navigation to a
+/// `data:` URL is what Chromium refuses ("Not allowed to navigate top frame to data URL"),
+/// and both of these pages are the shell's only way to say something when the dashboard is
+/// not there. A file under the data root is written by the account that reads it, and
+/// *Open data folder* already opens the directory it sits in.
+fn text_html(heading: &str, body: &str) -> String {
+    format!(
         "<!doctype html><meta charset=\"utf-8\"><title>{heading}</title>\
          <body style=\"font:14px/1.6 Consolas,monospace;background:#111;color:#e8e8e8;padding:32px\">\
          <h1 style=\"font-size:15px;color:#ff7a29\">{heading}</h1>\
          <pre style=\"white-space:pre-wrap\">{}</pre></body>",
         escape_html(body),
         heading = escape_html(heading)
-    );
-    data_url(html)
+    )
+}
+
+/// Write one page beside the shell log and hand back the `file://` URL it is read from.
+fn page_url(app: &AppHandle, name: &str, html: String) -> Result<Url, String> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|err| format!("no app data directory: {err}"))?;
+    let logs = plain_path(&dir).join(".skyhook").join("logs");
+    fs::create_dir_all(&logs).map_err(|err| format!("cannot create {}: {err}", logs.display()))?;
+    let file = logs.join(name);
+    fs::write(&file, html).map_err(|err| format!("cannot write {}: {err}", file.display()))?;
+    let href = file.to_string_lossy().replace('\\', "/");
+    Url::parse(&format!("file:///{href}")).map_err(|err| err.to_string())
 }
 
 /// The offer's page: both versions, one sentence, and the two buttons.
 ///
-/// The buttons are links rather than `<button>`s because a `data:` document has no script the
-/// shell registered and no IPC to call: `href` is the one thing a page with no privileges can
-/// hand back, and `offer_navigation` is where it is read. Both `href`s are built from
-/// `OFFER_HOST`, so the origin the page names and the origin the shell matches cannot drift.
-fn offer_page(current: &str, version: &str) -> String {
+/// The buttons are links rather than `<button>`s because a page the shell wrote as a file has
+/// no script the shell registered and no IPC to call: `href` is the one thing a page with no
+/// privileges can hand back, and `offer_navigation` is where it is read. Both `href`s are
+/// built from `OFFER_HOST`, so the origin the page names and the origin the shell matches
+/// cannot drift.
+fn offer_html(current: &str, version: &str) -> String {
     let heading = format!("Update {version} available");
     let body = format!(
         "{current} -> {version}\n\n\
@@ -995,25 +1039,42 @@ fn offer_page(current: &str, version: &str) -> String {
         body = escape_html(&body),
         heading = escape_html(&heading)
     );
-    data_url(html)
+    html
 }
 
-/// A page that carries the reason instead of a blank window.
+/// The failure window: the reason on screen, and the same reason in the log.
 ///
-/// The usual cause is a missing `node`, and the message names the file it could
-/// not start — a stack trace says less to the person in front of the screen.
-fn failure_page(reason: &str) -> String {
-    text_page("Skyhook could not start", reason)
-}
-
-fn open_failure(app: &AppHandle, reason: &str) -> Result<(), String> {
-    let url = Url::parse(&failure_page(reason)).map_err(|err| err.to_string())?;
-    WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
-        .title("Skyhook could not start")
-        .inner_size(760.0, 420.0)
-        .build()
-        .map_err(|err| err.to_string())?;
-    Ok(())
+/// The usual cause is a sidecar that never became healthy, and the message names what it said
+/// — a stack trace says less to the person in front of the screen. Reaching here from the
+/// async runtime means the window is asked for on the main thread (the notice window's reason),
+/// and every way out writes a line: this function used to return `Err` to a caller whose
+/// `eprintln!` a release build discards, so a launch with no window and no reason was the whole
+/// record of it.
+fn open_failure(app: &AppHandle, reason: &str) {
+    shell_log(app, &format!("could not start: {reason}"));
+    let page = match page_url(app, "last-start.html", text_html("Skyhook could not start", reason)) {
+        Ok(url) => url,
+        Err(err) => {
+            shell_log(app, &format!("cannot write the failure page: {err}"));
+            return;
+        }
+    };
+    let handle = app.clone();
+    let queued = app.run_on_main_thread(move || {
+        let built = WebviewWindowBuilder::new(&handle, "main", WebviewUrl::External(page))
+            .title("Skyhook could not start")
+            .inner_size(760.0, 420.0)
+            .build();
+        match built {
+            Ok(window) => {
+                let _ = window.set_focus();
+            }
+            Err(err) => shell_log(&handle, &format!("the failure window did not open: {err}")),
+        }
+    });
+    if let Err(err) = queued {
+        shell_log(app, &format!("cannot reach the main thread: {err}"));
+    }
 }
 
 /// The links in *Help*, one line each so a moved doc or a renamed repo is one edit.
@@ -1478,7 +1539,7 @@ fn main() {
                             remember(&session.root, PathBuf::from(&info.root));
                         }
                         if let Err(err) = open_dashboard(&handle, &info.base_url, &token) {
-                            eprintln!("window: {err}");
+                            shell_log(&handle, &format!("the window did not open: {err}"));
                         }
                         // After the window, not before: an update download must never be
                         // the reason a launch looks slow. The flag is stored, so an
@@ -1489,10 +1550,7 @@ fn main() {
                         }
                     }
                     Err(err) => {
-                        eprintln!("sidecar: {err}");
-                        if let Err(open_err) = open_failure(&handle, &err) {
-                            eprintln!("window: {open_err}");
-                        }
+                        open_failure(&handle, &err);
                     }
                 }
             });

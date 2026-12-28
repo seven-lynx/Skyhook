@@ -68,11 +68,16 @@ folder you launched it from:
 %APPDATA%\com.sevenlynx.skyhook\
   skyhook.config.json        your config, if you put one here
   .skyhook\staged\           staged JSONL, one file per source
-  .skyhook\logs\             run logs
+  .skyhook\logs\             run logs, plus shell.log and the pages the app shows
   .skyhook\settings.json     runtime toggles written by the GUI
   updates.json               {"checkOnLaunch": true|false}
   update.status.json         the last update attempt: phase, from, to, at, message
 ```
+
+When the app cannot start it opens a window carrying the reason instead of leaving the tray icon
+alone, and the same sentence — with the server's own output above it — is appended to
+`.skyhook\logs\shell.log`. That file is the first thing to read if a launch ever shows nothing at
+all; the page the window displays is `last-start.html` in the same folder.
 
 *File → Open data folder* in the menu opens that directory in Explorer, and *Open latest log* opens
 the newest run log. Merge or copy a `skyhook.config.json` into that directory and restart the app to

@@ -477,6 +477,7 @@ export function buildPrompt(template, item, vocab = {}) {
   return String(template)
     .replaceAll("{title}", item.title ?? "")
     .replaceAll("{description}", item.description ?? "")
+    .replaceAll("{content}", item.content ?? "")
     .replaceAll("{url}", item.url ?? "")
     .replaceAll("{categories}", categories)
     .replaceAll("{tags}", tags);

@@ -311,15 +311,20 @@ Total concurrency is not the only limit, because a tier A set is not spread even
 of a 300-row sample, 194 rows came from three hosts. So the probe paces itself per hostname -
 `--per-host N` requests in flight (default 1, maximum 16) and `--gap MS` between the starts of two
 requests to the same site (default 250, 0 to 9999 disables it) - while different hosts still fill
-`--concurrency` together. The 300-row sample drew 53 `429`s from one host and 37 `403`s from
-another, and a gentler per-host pace is what turns those from `blocked` into the `200` they
-always were.
+`--concurrency` together. The pace bounds what one site is asked to carry; it does not change
+verdicts. Re-probing the same 300 rows at 1 per host with a 250 ms gap gave the same split as 4 at
+a time - `alive 177 | blocked 102 | dead 6 | unknown 15`, the same 53 `429`s and 37 `403`s - so
+those two hosts refuse the client, not the burst, and a `blocked` stays `blocked` at any pace. It
+costs wall time: 151.3 s against 93.3 s for the same rows. `--per-host 4 --gap 0` restores the old
+behaviour when speed matters more than the load.
 
 A transport failure that says nothing about the page is retried once before it is recorded as
 `unknown`: a reset, a refused connection, a timeout, a broken pipe, a temporary DNS failure. The
 pause before the second try is 500 ms; `--retry N` (default 1, maximum 3) changes how many extra
 tries are allowed, and `--retry 0` records the first failure. A status answer is never retried, and
-`ENOTFOUND` is still `dead` on the first try.
+`ENOTFOUND` is still `dead` on the first try. The retry is for a flaky socket, not for a host that
+always refuses: the 300-row sample still ended with the same 15 `unknown`, so treat them as
+unresolved rather than as death.
 
 The verdict is deliberately narrow:
 

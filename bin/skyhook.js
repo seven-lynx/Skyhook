@@ -1305,6 +1305,14 @@ async function cmdReverify(a) {
     console.log(`  per flag       ${flagLine.join("  ||  ") || "(none)"}`);
     const statusLine = Object.entries(summary.byStatus).sort((a, b) => Number(a[0]) - Number(b[0])).map(([k, v]) => `${k} ${v.toLocaleString()}`);
     console.log(`  final status   ${statusLine.join(" | ") || "(none)"}`);
+    const SHOWN_HOSTS = 8;
+    const hostCell = (h) => `${h.host} ${h.total.toLocaleString()}: alive ${h.alive} | blocked ${h.blocked} | dead ${h.dead} | unknown ${h.unknown}`;
+    summary.byHost.slice(0, SHOWN_HOSTS).forEach((h, i) => {
+      console.log(`  ${(i === 0 ? "per host" : "").padEnd(15)}${hostCell(h)}`);
+    });
+    if (summary.byHost.length > SHOWN_HOSTS) {
+      console.log(`  ${"".padEnd(15)}+ ${(summary.byHost.length - SHOWN_HOSTS).toLocaleString()} more host(s), all in the report`);
+    }
     console.log(`  elapsed        ${((Date.now() - started) / 1000).toFixed(1)}s`);
     if (wrote) console.log(`  wrote          ${wrote}`);
   }

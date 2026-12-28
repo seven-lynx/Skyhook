@@ -391,10 +391,16 @@ export function summarize(results, { scoreAtMost = 2 } = {}) {
     score_at_most: emptyBucket(),
   };
   const byStatus = {};
+  const hosts = new Map();
   for (const row of results) {
     totals.total++;
     totals[row.verdict] = (totals[row.verdict] ?? 0) + 1;
     if (row.finalStatus != null) byStatus[row.finalStatus] = (byStatus[row.finalStatus] ?? 0) + 1;
+    const host = hostOf(row.url ?? "");
+    if (!hosts.has(host)) hosts.set(host, emptyBucket());
+    const bucket = hosts.get(host);
+    bucket.total++;
+    bucket[row.verdict] = (bucket[row.verdict] ?? 0) + 1;
     const hits = [];
     for (const flag of ["is_broken", "is_parked", "is_spam"]) if (row.flags?.[flag]) hits.push(flag);
     if (row.score != null && row.score <= scoreAtMost) hits.push("score_at_most");
@@ -403,7 +409,11 @@ export function summarize(results, { scoreAtMost = 2 } = {}) {
       byFlag[key][row.verdict] = (byFlag[key][row.verdict] ?? 0) + 1;
     }
   }
-  return { totals, byFlag, byStatus };
+  // Largest host first, then by name, so a table of the top few is stable between runs.
+  const byHost = [...hosts.entries()]
+    .map(([host, bucket]) => ({ host, ...bucket }))
+    .sort((a, b) => b.total - a.total || (a.host < b.host ? -1 : a.host > b.host ? 1 : 0));
+  return { totals, byFlag, byStatus, byHost };
 }
 
 /** Wilson score interval for a proportion, so a 300-row sample does not claim more than it knows. */

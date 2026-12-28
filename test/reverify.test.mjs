@@ -387,7 +387,9 @@ test("reverify CLI: --from probes a list and the report names the pace it ran at
   assert.equal(report.selection.selected, 2);
   assert.equal(report.totals.alive, 1);
   assert.equal(report.totals.dead, 1);
+  assert.deepEqual(report.byHost, [{ host: "127.0.0.1", total: 2, alive: 1, blocked: 0, dead: 1, unknown: 0 }]);
   assert.match(run.stdout, new RegExp(`${DEFAULT_PACE.perHost} per host`));
+  assert.match(run.stdout, /per host\s+127\.0\.0\.1 2: alive 1 \| blocked 0 \| dead 1 \| unknown 0/);
 });
 
 function transportError(code) {
@@ -462,4 +464,17 @@ test("runProbes: the row carries the attempt count into the report", async () =>
   const results = await runProbes([{ id: "r", url: "https://a.example/x" }], { concurrency: 1, gapMs: 0, fetchImpl: impl, retry: 1, retryDelayMs: 1 });
   assert.equal(results[0].verdict, "alive");
   assert.equal(results[0].attempts, 2);
+});
+test("summarize: the per-host split shows where the rows were drawn from", () => {
+  const results = [
+    ...Array.from({ length: 3 }, () => ({ url: "https://en.wikivoyage.org/x", verdict: "alive", finalStatus: 200, score: 1, flags: {} })),
+    { url: "https://metmuseum.org/y", verdict: "blocked", finalStatus: 429, score: 1, flags: {} },
+    { url: "https://atlasobscura.com/z", verdict: "blocked", finalStatus: 403, score: 1, flags: {} },
+    { url: "not a url", verdict: "unknown", finalStatus: null, score: null, flags: {} },
+  ];
+  const summary = summarize(results, { scoreAtMost: 2 });
+  assert.deepEqual(summary.byHost.map((h) => h.host), ["en.wikivoyage.org", "(invalid)", "atlasobscura.com", "metmuseum.org"]);
+  assert.deepEqual(summary.byHost[0], { host: "en.wikivoyage.org", total: 3, alive: 3, blocked: 0, dead: 0, unknown: 0 });
+  assert.deepEqual(summary.byHost[1], { host: "(invalid)", total: 1, alive: 0, blocked: 0, dead: 0, unknown: 1 });
+  assert.equal(summary.totals.total, 6);
 });

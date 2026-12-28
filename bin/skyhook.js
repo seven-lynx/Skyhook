@@ -1141,7 +1141,7 @@ async function cmdCull(a) {
 async function cmdReverify(a) {
   const c = getConfig();
   const {
-    BROWSER_UA, FLAG_CHOICES, clampInt, rowsFromFile, rowsHash, sampleRows, selectRows,
+    BROWSER_UA, DEFAULT_PACE, FLAG_CHOICES, clampInt, rowsFromFile, rowsHash, sampleRows, selectRows,
     summarize, runProbes, wilson,
   } = await import("../src/core/reverify.js");
   const { normalizeRules } = await import("../src/core/cull.js");
@@ -1185,6 +1185,8 @@ async function cmdReverify(a) {
   const concurrency = clampInt(val(a, "--concurrency", "4"), 4, "--concurrency", 1, 16);
   const userAgent = val(a, "--user-agent", BROWSER_UA);
   const out = val(a, "--out", null);
+  const perHost = DEFAULT_PACE.perHost;
+  const gapMs = DEFAULT_PACE.gapMs;
 
   let candidates;
   let db = null;
@@ -1228,6 +1230,8 @@ async function cmdReverify(a) {
   const started = Date.now();
   const results = await runProbes(selected, {
     concurrency,
+    perHost,
+    gapMs,
     timeoutMs,
     userAgent,
     onEach: (row, done, total) => {
@@ -1253,7 +1257,7 @@ async function cmdReverify(a) {
       selected: selected.length,
       rowsHash: rowsHash(selected),
     },
-    probe: { userAgent, timeoutMs, concurrency, maxBytes: 1024, method: "HEAD then ranged GET" },
+    probe: { userAgent, timeoutMs, concurrency, perHost, gapMs, maxBytes: 1024, method: "HEAD then ranged GET" },
     ...summary,
     rows: results.map((row) => ({
       id: row.id,
@@ -1291,7 +1295,7 @@ async function cmdReverify(a) {
     const ci = wilson(t.alive, t.total);
     console.log("\nReverify (read-only)");
     console.log(`  selection      ${selectionLabel}, ${sampledLabel}`);
-    console.log(`  probe          HEAD then GET range 0-1023, ${concurrency} at a time, timeout ${timeoutMs}ms`);
+    console.log(`  probe          HEAD then GET range 0-1023, ${concurrency} at a time, ${perHost} per host${gapMs ? ` with a ${gapMs}ms gap` : " with no gap"}, timeout ${timeoutMs}ms`);
     console.log(`  verdicts       alive ${t.alive.toLocaleString()} | blocked ${t.blocked.toLocaleString()} | dead ${t.dead.toLocaleString()} | unknown ${t.unknown.toLocaleString()} (of ${t.total.toLocaleString()})`);
     console.log(`  shares         alive ${pct(t.alive, t.total)} of all, ${pct(t.alive, decidable)} of decidable; alive 95% CI ${(100 * ci.low).toFixed(1)}-${(100 * ci.high).toFixed(1)}%`);
     const flagLine = Object.entries(summary.byFlag)

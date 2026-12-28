@@ -8,12 +8,14 @@
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import {
-  BROWSER_UA, classifyStatus, probeUrl, rowsFromFile, runProbes, sampleRows, selectRows, summarize, wilson,
+  BROWSER_UA, DEFAULT_PACE, classifyStatus, createPacer, hostOf, probeUrl, rowsFromFile, runProbes,
+  sampleRows, selectRows, summarize, wilson,
 } from "../src/core/reverify.js";
 import { normalizeRules } from "../src/core/cull.js";
 
@@ -256,4 +258,134 @@ test("wilson: a 300-row sample carries an honest interval", () => {
   assert.ok(ci.low > 0.85 && ci.low < 0.9);
   assert.ok(ci.high > 0.9 && ci.high < 0.95);
   assert.deepEqual(wilson(0, 0), { low: 0, high: 0 });
+});
+
+// A fetch that records when each host was asked and how many requests it had in flight, so pacing
+// is measured rather than inferred from a wall clock.
+function recordingFetch({ delayMs = 15 } = {}) {
+  const inFlight = new Map();
+  const peak = new Map();
+  const starts = [];
+  async function impl(url, init) {
+    const host = hostOf(url);
+    inFlight.set(host, (inFlight.get(host) ?? 0) + 1);
+    peak.set(host, Math.max(peak.get(host) ?? 0, inFlight.get(host)));
+    starts.push({ host, method: init.method, at: Date.now() });
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    inFlight.set(host, inFlight.get(host) - 1);
+    return { status: 200, url, body: null };
+  }
+  return { impl, starts, peak: (host) => peak.get(host) ?? 0 };
+}
+
+test("hostOf: the lane is the hostname, lowercased, and a bad URL still has one", () => {
+  assert.equal(hostOf("https://En.WikiVoyage.org/x?y=1"), "en.wikivoyage.org");
+  assert.equal(hostOf("http://127.0.0.1:8080/a"), "127.0.0.1");
+  assert.equal(hostOf("not a url"), "(invalid)");
+});
+
+test("runProbes: one request in flight per host, and a gap between the starts", async () => {
+  const rec = recordingFetch();
+  const rows = Array.from({ length: 8 }, (_, i) => ({ id: `h${i}`, url: `https://a.example/${i}` }));
+  const results = await runProbes(rows, { concurrency: 8, perHost: 1, gapMs: 40, fetchImpl: rec.impl });
+  assert.deepEqual(results.map((r) => r.verdict), Array(8).fill("alive"));
+  assert.equal(rec.peak("a.example"), 1, "a host never sees two of our requests at once");
+  assert.equal(rec.starts.length, 8);
+  for (let i = 1; i < rec.starts.length; i++) {
+    const gap = rec.starts[i].at - rec.starts[i - 1].at;
+    assert.ok(gap >= 35, `request ${i} started ${gap}ms after the one before it, wanted >= 35`);
+  }
+});
+
+test("runProbes: a second host starts while the first is still in its gap", async () => {
+  const rec = recordingFetch({ delayMs: 5 });
+  const rows = [{ id: "a", url: "https://a.example/1" }, { id: "b", url: "https://b.example/1" }];
+  await runProbes(rows, { concurrency: 2, perHost: 1, gapMs: 300, fetchImpl: rec.impl });
+  const [first, second] = rec.starts;
+  const spread = Math.abs(first.at - second.at);
+  assert.ok(spread < 150, `two hosts started ${spread}ms apart, so one waited on the other's gap`);
+});
+
+test("runProbes: perHost 2 lets one host run two at a time", async () => {
+  const rec = recordingFetch({ delayMs: 40 });
+  const rows = Array.from({ length: 4 }, (_, i) => ({ id: `p${i}`, url: `https://a.example/${i}` }));
+  await runProbes(rows, { concurrency: 4, perHost: 2, gapMs: 0, fetchImpl: rec.impl });
+  assert.equal(rec.peak("a.example"), 2);
+});
+
+test("createPacer: a lane frees its slot when a task throws", async () => {
+  const pacer = createPacer({ perHost: 1, gapMs: 0 });
+  await assert.rejects(pacer.run("a.example", async () => { throw new Error("boom"); }), /boom/);
+  assert.equal(await pacer.run("a.example", async () => "next"), "next");
+  assert.equal(pacer.laneOf("a.example").free, 1);
+});
+
+test("runProbes: eight URLs on one loopback spelling pace, and the other spelling does not wait", async () => {
+  const state = { inFlight: new Map(), peak: new Map(), starts: [] };
+  const handler = (req, res) => {
+    const host = String(req.headers.host ?? "").split(":")[0];
+    const live = (state.inFlight.get(host) ?? 0) + 1;
+    state.inFlight.set(host, live);
+    state.peak.set(host, Math.max(state.peak.get(host) ?? 0, live));
+    state.starts.push({ host, at: Date.now() });
+    setTimeout(() => {
+      state.inFlight.set(host, state.inFlight.get(host) - 1);
+      try { res.writeHead(200); res.end("ok"); } catch { /* client gone */ }
+    }, 20);
+  };
+  // One handler, two listeners: 127.0.0.1 and 127.0.0.2 are two spellings of this machine, so the
+  // pacer sees two hostnames where the socket lands on one server.
+  const addresses = ["127.0.0.1", "127.0.0.2"];
+  const listeners = addresses.map(() => createServer(handler));
+  const ports = await Promise.all(listeners.map((s, i) => new Promise((resolve) => {
+    s.listen(0, addresses[i], () => resolve(s.address().port));
+  })));
+  try {
+    const [loop, alias] = ports;
+    const rows = [
+      { id: "alias", url: `http://127.0.0.2:${alias}/p` },
+      ...Array.from({ length: 8 }, (_, i) => ({ id: `l${i}`, url: `http://127.0.0.1:${loop}/p${i}` })),
+    ];
+    const results = await runProbes(rows, { concurrency: 4, perHost: 1, gapMs: 150 });
+    assert.deepEqual(results.map((r) => r.verdict), Array(9).fill("alive"));
+    assert.equal(state.peak.get("127.0.0.1"), 1, "one host never sees two requests in flight");
+    const onOne = state.starts.filter((s) => s.host === "127.0.0.1");
+    assert.equal(onOne.length, 8);
+    for (let i = 1; i < onOne.length; i++) {
+      const gap = onOne[i].at - onOne[i - 1].at;
+      // The server records arrival, not dispatch, so a socket accepted late can shorten the first
+      // pair; the slack is well under the gap a missing pacer would leave (one round trip, ~20ms).
+      assert.ok(gap >= 100, `request ${i} started ${gap}ms after the one before it, wanted >= 100`);
+    }
+    const aliasAt = state.starts.find((s) => s.host === "127.0.0.2").at;
+    assert.ok(aliasAt < onOne[1].at, "the second spelling started inside the first one's gap, not after it");
+  } finally {
+    await Promise.all(listeners.map((s) => new Promise((resolve) => s.close(resolve))));
+  }
+});
+
+test("reverify CLI: --from probes a list and the report names the pace it ran at", async () => {
+  const dir = join(tmp, "cli");
+  mkdirSync(dir, { recursive: true });
+  const list = join(dir, "list.txt");
+  writeFileSync(list, `${base}/ok\n${base}/dead\n`);
+  const out = join(dir, "report.json");
+  // Spawned, not spawnSync: this process owns the server the child probes, so blocking here would
+  // deadlock it until every probe timed out.
+  const run = await new Promise((resolve) => {
+    const child = spawn(process.execPath, [join(root, "bin", "skyhook.js"), "reverify", "--from", list, "--out", out], { cwd: root });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("close", (status) => resolve({ status, stdout, stderr }));
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const report = JSON.parse(readFileSync(out, "utf8"));
+  assert.equal(report.probe.perHost, DEFAULT_PACE.perHost);
+  assert.equal(report.probe.gapMs, DEFAULT_PACE.gapMs);
+  assert.equal(report.selection.selected, 2);
+  assert.equal(report.totals.alive, 1);
+  assert.equal(report.totals.dead, 1);
+  assert.match(run.stdout, new RegExp(`${DEFAULT_PACE.perHost} per host`));
 });

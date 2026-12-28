@@ -69,7 +69,7 @@ node bin/skyhook.js init --provider sqlite
 
 > **Not on npm.** Skyhook is distributed as a GitHub dependency — the `skyhook`
 > name on npm belongs to an unrelated project. Install via clone, or add
-> `github:seven-lynx/skyhook#v0.7.0` as a dependency. **On npm 12** add
+> `github:seven-lynx/skyhook#v0.7.1` as a dependency. **On npm 12** add
 > `--allow-git=all` to that install and then run
 > `npm install-scripts approve better-sqlite3`, because npm 12 blocks git fetches
 > and unapproved native builds by default; npm 11 and earlier need neither.
@@ -215,7 +215,14 @@ test/                   # smoke tests (node --test)
 The count is rendered from `docs/platforms.json` and folded from the plan's segment pages; CI refuses a stale image.
 
 
-**v0.7.0** — the curation pass: `skyhook cull` retires the rows the quality pass already judged, from
+**v0.7.1** - the refetch pass: `skyhook refetch` reads a stored row's page again and re-tags it from
+the page text, over a checkpoint so a stopped run resumes where it left off, honoring the fetch
+policy before every page and backing off one host after five consecutive 429 or 403 answers instead
+of stalling the whole pass. `--only-status` re-runs just the rows a report marked skipped, refused
+or failed. The desktop shell now reports a cold start that ran past its health budget instead of
+showing an empty window.
+
+**v0.7.0** - the curation pass: `skyhook cull` retires the rows the quality pass already judged, from
 a read-only hashed plan through a journaled soft apply to a typed-count purge after a soak;
 `skyhook reverify` measures liveness first — HEAD, then a ranged GET, paced per host and retried
 once — so a cull has evidence and not just a score. `skyhook search` answers a query over the

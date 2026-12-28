@@ -10,6 +10,36 @@ once the desktop track ships — an unsigned Windows installer (see `CODE_SIGNIN
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-28
+
+### Added
+
+- `skyhook refetch` reads each stored row's page again and re-tags it from the page text, over
+  the offline DB, with a checkpoint so a stopped pass resumes where it left off. `--provider
+  ollama` accepts only the local tagger, `--tier-a` limits the pass to rows the quality pass
+  judged, and `--only-status` re-runs just the rows a report marked skipped, refused or failed.
+- A refetch pass honors the fetch policy before every page: a robots.txt that answers 5xx or
+  fails at the transport blocks the row while a 4xx allows it, and a `tos_restricted` host is
+  fetched only with `allowTosRestricted`.
+- A per-host back-off closes the breaker on one site instead of stalling the pass: after five
+  consecutive 429 or 403 answers that host's remaining rows are skipped with reason
+  `host-backoff`, and its `Retry-After` is honored up to a 60 s cap.
+
+### Changed
+
+- `skyhook reverify` measures liveness before a cull: `HEAD` first, then a `GET` with
+  `Range: bytes=0-1023` when HEAD answers 403, 405, 406, 407, 429, 451 or 503. It paces per
+  hostname, retries a transport failure once, and reports a per-host split beside the rows.
+- The desktop shell surfaces the cold-start health budget and a visible failure instead of a
+  silent wait, so a slow or refused start says so rather than showing an empty window.
+- The tagging adapter counts what a refetch proposal was compared with and projects cost from
+  measured throughput instead of a fixed estimate.
+
+### Fixed
+
+- The page-text reader strips script and style blocks whose end tag carries whitespace, and
+  matches any script end tag the parser would accept.
+
 ## [0.7.0] - 2026-12-27
 
 ### Added

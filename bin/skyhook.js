@@ -1392,7 +1392,6 @@ async function cmdRefetch(a) {
 
   let candidates;
   let db = null;
-  const existing = new Map();
   try {
     if (mode === "from") {
       candidates = rowsFromFile(resolve(from));
@@ -1402,13 +1401,6 @@ async function cmdRefetch(a) {
       const Database = (await import("better-sqlite3")).default;
       db = new Database(dbFile, { readonly: true });
       candidates = selectRows({ db, rules, mode, source, flag });
-      const hasTags = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_url_tags'").get();
-      if (hasTags) {
-        for (const row of db.prepare("SELECT url_id, tag_slug FROM local_url_tags").all()) {
-          if (!existing.has(row.url_id)) existing.set(row.url_id, []);
-          existing.get(row.url_id).push(row.tag_slug);
-        }
-      }
     }
   } catch (err) {
     try { db?.close(); } catch { /* already closed */ }
@@ -1416,14 +1408,26 @@ async function cmdRefetch(a) {
     process.exitCode = 1;
     return;
   }
-  try { db?.close(); } catch { /* already closed */ }
 
-  const selected = sampleRows(candidates, { size: sample, seed }).map((row) => ({ ...row, existingTags: existing.get(row.id) ?? [] }));
+  const selected = sampleRows(candidates, { size: sample, seed });
   if (!selected.length) {
+    try { db?.close(); } catch { /* already closed */ }
     console.error("refetch: the selection is empty");
     process.exitCode = 1;
     return;
   }
+  // Read the stored tags for the selected rows only: a full scan of local_url_tags would be the
+  // largest read of the run and would tell us nothing about rows that are not in the sample.
+  try {
+    if (db) {
+      const hasTags = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_url_tags'").get();
+      if (hasTags) {
+        const tagsFor = db.prepare("SELECT tag_slug FROM local_url_tags WHERE url_id = ?");
+        for (const row of selected) row.existingTags = tagsFor.all(row.id).map((r) => r.tag_slug);
+      }
+    }
+  } catch { /* a DB without the table just has nothing to compare */ }
+  try { db?.close(); } catch { /* already closed */ }
 
   const providers = c.tagging?.providers || [];
   const wanted = val(a, "--provider", null);

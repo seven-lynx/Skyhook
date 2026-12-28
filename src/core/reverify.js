@@ -28,6 +28,55 @@ export const FLAG_CHOICES = ["broken", "parked", "spam", "score"];
 
 export const MAX_BODY_BYTES = 1024;
 
+/** The pace a probe runs at unless a caller says otherwise: one request per host, 250 ms apart. */
+export const DEFAULT_PACE = { perHost: 1, gapMs: 250 };
+
+/** How many extra tries a transport failure gets by default. */
+export const DEFAULT_RETRY = 1;
+
+/** The politeness key: a hostname, never a path, so two pages on one site share a lane. */
+export function hostOf(url) {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host || "(invalid)";
+  } catch {
+    return "(invalid)";
+  }
+}
+
+/**
+ * One lane per hostname: at most `perHost` requests in flight to it, and at least `gapMs` between the
+ * starts of two. A sweep of 90 hosts still fills its concurrency across lanes; a sweep of three hosts
+ * stops hitting each of them with four connections at once, which is where the 429s came from.
+ */
+export function createPacer({ perHost = DEFAULT_PACE.perHost, gapMs = DEFAULT_PACE.gapMs, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  const lanes = new Map();
+  function laneOf(host) {
+    let lane = lanes.get(host);
+    if (!lane) {
+      lane = { free: Math.max(1, perHost), queue: [], lastStart: -Infinity };
+      lanes.set(host, lane);
+    }
+    return lane;
+  }
+  async function run(host, task) {
+    const lane = laneOf(host);
+    if (lane.free > 0) lane.free--;
+    else await new Promise((resolve) => lane.queue.push(resolve));
+    try {
+      const wait = lane.lastStart + gapMs - now();
+      if (wait > 0) await sleep(wait);
+      lane.lastStart = now();
+      return await task();
+    } finally {
+      const next = lane.queue.shift();
+      if (next) next();
+      else lane.free++;
+    }
+  }
+  return { run, laneOf };
+}
+
 export function clampInt(value, fallback, name, min, max) {
   const n = value == null || value === "" ? fallback : Number(value);
   if (!Number.isInteger(n) || n < min || n > max) {
@@ -188,7 +237,7 @@ function errorCode(err) {
   return String(err.name ?? "ERROR");
 }
 
-async function attempt(fetchImpl, method, url, { userAgent, timeoutMs, maxBytes }) {
+async function once(fetchImpl, method, url, { userAgent, timeoutMs, maxBytes }) {
   const started = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error(`timeout after ${timeoutMs}ms`)), timeoutMs);
@@ -217,6 +266,26 @@ async function attempt(fetchImpl, method, url, { userAgent, timeoutMs, maxBytes 
   }
 }
 
+/** Transport failures worth one more try: a reset, a refusal, a stall - not a name that is absent. */
+export const RETRYABLE_ERRORS = new Set(["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EPIPE", "EAI_AGAIN", "TIMEOUT"]);
+
+/**
+ * One method, with a bounded retry for a transport failure. The 300-row sample recorded 15
+ * `unknown` verdicts, 8 of them resets from one host, and a single retry separates a flaky socket
+ * from a page nobody can reach. A status answer is never retried, and neither is `ENOTFOUND`.
+ */
+async function attempt(fetchImpl, method, url, { userAgent, timeoutMs, maxBytes, retry = DEFAULT_RETRY, retryDelayMs = 500, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+  const tries = Math.max(0, Number.isInteger(retry) ? retry : DEFAULT_RETRY) + 1;
+  let result = null;
+  for (let n = 1; n <= tries; n++) {
+    result = await once(fetchImpl, method, url, { userAgent, timeoutMs, maxBytes });
+    const last = n === tries || result.status != null || !RETRYABLE_ERRORS.has(result.error);
+    if (last) return { ...result, attempts: n };
+    await sleep(retryDelayMs * n);
+  }
+  return { ...result, attempts: tries };
+}
+
 /** A hostname that does not resolve is dead; any other transport failure stays unknown. */
 export function verdictFor(attempted) {
   if (attempted.status != null) return classifyStatus(attempted.status);
@@ -235,6 +304,9 @@ export async function probeUrl(url, opts = {}) {
     userAgent: opts.userAgent ?? BROWSER_UA,
     timeoutMs: opts.timeoutMs ?? 10000,
     maxBytes: opts.maxBytes ?? MAX_BODY_BYTES,
+    retry: opts.retry ?? DEFAULT_RETRY,
+    retryDelayMs: opts.retryDelayMs ?? 500,
+    sleep: opts.sleep,
   };
   const at = new Date().toISOString();
   const started = Date.now();
@@ -271,22 +343,33 @@ export async function probeUrl(url, opts = {}) {
     headError: head.error,
     getStatus: get?.status ?? null,
     getError: get?.error ?? null,
+    attempts: head.attempts + (get?.attempts ?? 0),
     finalUrl: get?.finalUrl ?? head.finalUrl ?? null,
     bytesRead: get?.bytesRead ?? 0,
   };
 }
 
-/** Probe every row at a small fixed concurrency, preserving the selected order in the result. */
+/**
+ * Probe every row at a small fixed concurrency, preserving the selected order in the result. Each
+ * request is handed to its host's lane, so `perHost` and `gapMs` bound how hard one site is hit.
+ */
 export async function runProbes(rows, opts = {}) {
   const concurrency = Math.max(1, Math.min(opts.concurrency ?? 4, rows.length || 1));
+  const pacer = createPacer({
+    perHost: Math.max(1, Math.min(opts.perHost ?? DEFAULT_PACE.perHost, 16)),
+    gapMs: Math.max(0, opts.gapMs ?? DEFAULT_PACE.gapMs),
+    now: opts.now,
+    sleep: opts.sleep,
+  });
   const results = new Array(rows.length);
   let next = 0;
   async function worker() {
     for (;;) {
       const index = next++;
       if (index >= rows.length) return;
-      const probe = await probeUrl(rows[index].url, opts);
-      results[index] = { ...rows[index], ...probe };
+      const row = rows[index];
+      const probe = await pacer.run(hostOf(row.url), () => probeUrl(row.url, opts));
+      results[index] = { ...row, ...probe };
       if (opts.onEach) opts.onEach(results[index], index + 1, rows.length);
     }
   }
@@ -308,10 +391,16 @@ export function summarize(results, { scoreAtMost = 2 } = {}) {
     score_at_most: emptyBucket(),
   };
   const byStatus = {};
+  const hosts = new Map();
   for (const row of results) {
     totals.total++;
     totals[row.verdict] = (totals[row.verdict] ?? 0) + 1;
     if (row.finalStatus != null) byStatus[row.finalStatus] = (byStatus[row.finalStatus] ?? 0) + 1;
+    const host = hostOf(row.url ?? "");
+    if (!hosts.has(host)) hosts.set(host, emptyBucket());
+    const bucket = hosts.get(host);
+    bucket.total++;
+    bucket[row.verdict] = (bucket[row.verdict] ?? 0) + 1;
     const hits = [];
     for (const flag of ["is_broken", "is_parked", "is_spam"]) if (row.flags?.[flag]) hits.push(flag);
     if (row.score != null && row.score <= scoreAtMost) hits.push("score_at_most");
@@ -320,7 +409,11 @@ export function summarize(results, { scoreAtMost = 2 } = {}) {
       byFlag[key][row.verdict] = (byFlag[key][row.verdict] ?? 0) + 1;
     }
   }
-  return { totals, byFlag, byStatus };
+  // Largest host first, then by name, so a table of the top few is stable between runs.
+  const byHost = [...hosts.entries()]
+    .map(([host, bucket]) => ({ host, ...bucket }))
+    .sort((a, b) => b.total - a.total || (a.host < b.host ? -1 : a.host > b.host ? 1 : 0));
+  return { totals, byFlag, byStatus, byHost };
 }
 
 /** Wilson score interval for a proportion, so a 300-row sample does not claim more than it knows. */

@@ -1273,6 +1273,7 @@ async function cmdReverify(a) {
       headError: row.headError,
       getStatus: row.getStatus,
       getError: row.getError,
+      attempts: row.attempts,
       at: row.at,
       elapsedMs: row.elapsedMs,
     })),

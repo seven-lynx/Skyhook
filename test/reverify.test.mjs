@@ -389,3 +389,77 @@ test("reverify CLI: --from probes a list and the report names the pace it ran at
   assert.equal(report.totals.dead, 1);
   assert.match(run.stdout, new RegExp(`${DEFAULT_PACE.perHost} per host`));
 });
+
+function transportError(code) {
+  return Object.assign(new Error(code.toLowerCase()), { code });
+}
+
+test("probeUrl: one reset is retried, and the row says how many tries it took", async () => {
+  let calls = 0;
+  const impl = async (url) => {
+    calls++;
+    if (calls === 1) throw transportError("ECONNRESET");
+    return { status: 200, url, body: null };
+  };
+  const result = await probeUrl("https://a.example/x", { fetchImpl: impl, retry: 1, retryDelayMs: 1 });
+  assert.equal(result.verdict, "alive");
+  assert.equal(result.attempts, 2);
+  assert.equal(calls, 2);
+  assert.equal(result.headStatus, 200);
+});
+
+test("probeUrl: a reset that never clears stays unknown instead of throwing", async () => {
+  const result = await probeUrl("https://a.example/x", {
+    fetchImpl: async () => { throw transportError("ECONNRESET"); },
+    retry: 1,
+    retryDelayMs: 1,
+  });
+  assert.equal(result.verdict, "unknown");
+  assert.equal(result.attempts, 4, "HEAD twice, then GET twice");
+  assert.equal(result.headError, "ECONNRESET");
+});
+
+test("probeUrl: retry 0 makes one try per method", async () => {
+  let calls = 0;
+  const result = await probeUrl("https://a.example/x", {
+    fetchImpl: async () => { calls++; throw transportError("ETIMEDOUT"); },
+    retry: 0,
+    retryDelayMs: 1,
+  });
+  assert.equal(result.verdict, "unknown");
+  assert.equal(calls, 2);
+  assert.equal(result.attempts, 2);
+});
+
+test("probeUrl: a name that does not resolve is dead and is not retried", async () => {
+  let calls = 0;
+  const result = await probeUrl("https://gone.example/x", {
+    fetchImpl: async () => { calls++; throw transportError("ENOTFOUND"); },
+    retry: 2,
+    retryDelayMs: 1,
+  });
+  assert.equal(result.verdict, "dead");
+  assert.equal(calls, 2, "HEAD and GET, one try each");
+  assert.equal(result.attempts, 2);
+});
+
+test("probeUrl: a status answer is never retried, not even a 500", async () => {
+  let calls = 0;
+  const impl = async (url) => { calls++; return { status: 500, url, body: null }; };
+  const result = await probeUrl("https://a.example/x", { fetchImpl: impl, retry: 2, retryDelayMs: 1 });
+  assert.equal(result.verdict, "unknown");
+  assert.equal(calls, 2);
+  assert.equal(result.attempts, 2);
+});
+
+test("runProbes: the row carries the attempt count into the report", async () => {
+  let calls = 0;
+  const impl = async (url) => {
+    calls++;
+    if (calls === 1) throw transportError("ECONNRESET");
+    return { status: 200, url, body: null };
+  };
+  const results = await runProbes([{ id: "r", url: "https://a.example/x" }], { concurrency: 1, gapMs: 0, fetchImpl: impl, retry: 1, retryDelayMs: 1 });
+  assert.equal(results[0].verdict, "alive");
+  assert.equal(results[0].attempts, 2);
+});

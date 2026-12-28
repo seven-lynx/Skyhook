@@ -31,6 +31,9 @@ export const MAX_BODY_BYTES = 1024;
 /** The pace a probe runs at unless a caller says otherwise: one request per host, 250 ms apart. */
 export const DEFAULT_PACE = { perHost: 1, gapMs: 250 };
 
+/** How many extra tries a transport failure gets by default. */
+export const DEFAULT_RETRY = 1;
+
 /** The politeness key: a hostname, never a path, so two pages on one site share a lane. */
 export function hostOf(url) {
   try {
@@ -234,7 +237,7 @@ function errorCode(err) {
   return String(err.name ?? "ERROR");
 }
 
-async function attempt(fetchImpl, method, url, { userAgent, timeoutMs, maxBytes }) {
+async function once(fetchImpl, method, url, { userAgent, timeoutMs, maxBytes }) {
   const started = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error(`timeout after ${timeoutMs}ms`)), timeoutMs);
@@ -263,6 +266,26 @@ async function attempt(fetchImpl, method, url, { userAgent, timeoutMs, maxBytes 
   }
 }
 
+/** Transport failures worth one more try: a reset, a refusal, a stall - not a name that is absent. */
+export const RETRYABLE_ERRORS = new Set(["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EPIPE", "EAI_AGAIN", "TIMEOUT"]);
+
+/**
+ * One method, with a bounded retry for a transport failure. The 300-row sample recorded 15
+ * `unknown` verdicts, 8 of them resets from one host, and a single retry separates a flaky socket
+ * from a page nobody can reach. A status answer is never retried, and neither is `ENOTFOUND`.
+ */
+async function attempt(fetchImpl, method, url, { userAgent, timeoutMs, maxBytes, retry = DEFAULT_RETRY, retryDelayMs = 500, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+  const tries = Math.max(0, Number.isInteger(retry) ? retry : DEFAULT_RETRY) + 1;
+  let result = null;
+  for (let n = 1; n <= tries; n++) {
+    result = await once(fetchImpl, method, url, { userAgent, timeoutMs, maxBytes });
+    const last = n === tries || result.status != null || !RETRYABLE_ERRORS.has(result.error);
+    if (last) return { ...result, attempts: n };
+    await sleep(retryDelayMs * n);
+  }
+  return { ...result, attempts: tries };
+}
+
 /** A hostname that does not resolve is dead; any other transport failure stays unknown. */
 export function verdictFor(attempted) {
   if (attempted.status != null) return classifyStatus(attempted.status);
@@ -281,6 +304,9 @@ export async function probeUrl(url, opts = {}) {
     userAgent: opts.userAgent ?? BROWSER_UA,
     timeoutMs: opts.timeoutMs ?? 10000,
     maxBytes: opts.maxBytes ?? MAX_BODY_BYTES,
+    retry: opts.retry ?? DEFAULT_RETRY,
+    retryDelayMs: opts.retryDelayMs ?? 500,
+    sleep: opts.sleep,
   };
   const at = new Date().toISOString();
   const started = Date.now();
@@ -317,6 +343,7 @@ export async function probeUrl(url, opts = {}) {
     headError: head.error,
     getStatus: get?.status ?? null,
     getError: get?.error ?? null,
+    attempts: head.attempts + (get?.attempts ?? 0),
     finalUrl: get?.finalUrl ?? head.finalUrl ?? null,
     bytesRead: get?.bytesRead ?? 0,
   };

@@ -307,6 +307,20 @@ it), follows redirects, and stops after `--timeout` milliseconds (default 10000)
 `--concurrency` at a time (default 4, maximum 16). It probes 100 rows by default; `--sample N`
 picks a seeded subset and `--all` probes every selected row.
 
+Total concurrency is not the only limit, because a tier A set is not spread evenly over the web:
+of a 300-row sample, 194 rows came from three hosts. So the probe paces itself per hostname -
+`--per-host N` requests in flight (default 1, maximum 16) and `--gap MS` between the starts of two
+requests to the same site (default 250, 0 to 9999 disables it) - while different hosts still fill
+`--concurrency` together. The 300-row sample drew 53 `429`s from one host and 37 `403`s from
+another, and a gentler per-host pace is what turns those from `blocked` into the `200` they
+always were.
+
+A transport failure that says nothing about the page is retried once before it is recorded as
+`unknown`: a reset, a refused connection, a timeout, a broken pipe, a temporary DNS failure. The
+pause before the second try is 500 ms; `--retry N` (default 1, maximum 3) changes how many extra
+tries are allowed, and `--retry 0` records the first failure. A status answer is never retried, and
+`ENOTFOUND` is still `dead` on the first try.
+
 The verdict is deliberately narrow:
 
 | Verdict | What it means |
@@ -321,10 +335,13 @@ methods return is `blocked`, not `dead` - the row is alive and refusing the prob
 
 The command opens `pipeline.offlineDb` **read-only**, opens no storage client, and changes no
 column. Its only write is the JSON file named by `--out`, which carries the run's start and finish,
-the selection (`mode`, candidate count, sample size, seed, `rowsHash`), every probe's HEAD status,
-GET status, error code and `at` time, and the counts. Re-running with the same seed over the same
-DB selects the same rows; `--from` replays a recorded list. The summary prints counts overall, per
-flag (`is_broken`, `is_parked`, `is_spam`, `score_at_most`) and per final status, plus the Wilson
-95 percent interval for the alive share. That interval is URL-level; if failures cluster by domain,
-the domain-level uncertainty is larger and the report says so.
+the selection (`mode`, candidate count, sample size, seed, `rowsHash`), the pace (`concurrency`,
+`perHost`, `gapMs`, `retry`), every probe's HEAD status, GET status, error code, attempt count and
+`at` time, and the counts. Re-running with the same seed over the same DB selects the same rows;
+`--from` replays a recorded list. The summary prints counts overall, per flag (`is_broken`,
+`is_parked`, `is_spam`, `score_at_most`), per final status and per host - the top eight by row count,
+with the rest in the report - plus the Wilson 95 percent interval for the alive share. That
+interval is URL-level, which is why the per-host block matters: three hosts carried 65 percent of
+the tier A set, so a URL-level interval describes a draw from that mix and not 300 independent
+pages.
 

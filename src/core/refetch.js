@@ -41,10 +41,10 @@ export function decodeEntities(text) {
 export function htmlToText(html) {
   return decodeEntities(
     String(html ?? "")
-      .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
-      .replace(/<noscript\b[\s\S]*?<\/noscript>/gi, " ")
-      .replace(/<svg\b[\s\S]*?<\/svg>/gi, " ")
+      .replace(/<script\b[\s\S]*?<\/script\s*>/gi, " ")
+      .replace(/<style\b[\s\S]*?<\/style\s*>/gi, " ")
+      .replace(/<noscript\b[\s\S]*?<\/noscript\s*>/gi, " ")
+      .replace(/<svg\b[\s\S]*?<\/svg\s*>/gi, " ")
       .replace(/<!--[\s\S]*?-->/g, " ")
       .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article)\b[^>]*>/gi, "\n")
       .replace(/<[^>]+>/g, " ")

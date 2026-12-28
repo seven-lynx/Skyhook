@@ -10,8 +10,8 @@ import {
 
 test("refetch: htmlToText drops markup, scripts and styles and keeps block text", () => {
   const html = `<html><head><title> A  Page </title><style>body{color:red}</style></head>
-    <body><!-- comment --><script>alert("x")</script><h1>Head</h1><p>One &amp; two</p>
-    <div>Line&#8212;break</div><noscript>ignored</noscript></body></html>`;
+    <body><!-- comment --><script>alert("x")</script ><h1>Head</h1><p>One &amp; two</p>
+    <div>Line&#8212;break</div><noscript>ignored</noscript ></body></html>`;
   const text = htmlToText(html);
   assert.match(text, /^Head/m);
   assert.match(text, /One & two/);

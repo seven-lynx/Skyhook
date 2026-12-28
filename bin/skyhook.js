@@ -1467,8 +1467,14 @@ async function cmdRefetch(a) {
   const finishedAt = new Date().toISOString();
   const summary = summarizeRefetch(results);
   const total = candidates.length;
-  const projectedRows = sample == null || sample >= total ? total : total;
-  const projectedMs = summary.timing.avgRowMs * projectedRows;
+  const projectedRows = total;
+  // Throughput, not a theoretical parallel speed-up: the tagger is one model on one machine, so the
+  // honest unit is wall time per fresh row (or the stored per-row cost when this run resumed all of
+  // them). Dividing by concurrency assumed the model server scales, which the elapsed time denies.
+  const freshRows = selected.length - summary.totals.resumed;
+  const perRowMs = freshRows > 0 ? (Date.now() - started) / freshRows : summary.timing.avgRowMs;
+  const projectedMs = perRowMs > 0 ? perRowMs * projectedRows : null;
+  const projectionBasis = freshRows > 0 ? `measured ${freshRows} fresh rows in this run` : "stored per-row cost from an earlier run";
   const report = {
     kind: "skyhook-refetch",
     version: 1,
@@ -1477,7 +1483,7 @@ async function cmdRefetch(a) {
     selection: { mode, source: source ?? null, flag: flag ?? null, file: from ? resolve(from) : null, candidates: total, sample: sample == null || sample >= total ? null : sample, seed, selected: selected.length, rowsHash: rowsHash(selected) },
     fetch: { userAgent: BROWSER_UA, timeoutMs, maxBytes, maxChars, concurrency, perHost, gapMs, retry },
     tagger: { provider: provider?.id ?? null, baseUrl: provider?.baseUrl ?? null, model: model ?? null, promptFile: resolve(promptFile), checkpoint: resolve(checkpointFile) },
-    projection: { avgRowMs: summary.timing.avgRowMs, rows: projectedRows, hours: projectedMs / 3600000 },
+    projection: { perRowMs, basis: projectionBasis, rows: projectedRows, concurrency, hours: projectedMs == null ? null : projectedMs / 3600000 },
     ...summary,
     rows: results.map((row) => ({ id: row.id, url: row.url, finalUrl: row.finalUrl, title: row.title, source: row.source, score: row.score, status: row.status, error: row.error, attempts: row.attempts, bytes: row.bytes, chars: row.chars, fetchMs: row.fetchMs, tagMs: row.tagMs, proposal: row.proposal, tagError: row.tagError, existingTags: row.existingTags ?? [], resumed: !!row.resumed, at: row.at })),
   };
@@ -1498,9 +1504,9 @@ async function cmdRefetch(a) {
     console.log(`  selection      ${selectionLabel}, ${sampledLabel}`);
     console.log(`  fetch          full GET, ${concurrency} at a time, ${perHost} per host${gapMs ? ` with a ${gapMs}ms gap` : " with no gap"}, ${retry === 1 ? "1 retry" : `${retry} retries`}, timeout ${timeoutMs}ms, cap ${maxChars} chars`);
     console.log(`  pages          fetched ${t.fetched} | empty ${t.empty} | refused ${t.refused} | failed ${t.failed} (of ${t.total})`);
-    console.log(`  proposals      tagged ${t.tagged} | changed ${t.changed} | unchanged ${t.unchanged} | tag failed ${t.tagFailed}${t.resumed ? ` | resumed ${t.resumed}` : ""}`);
-    console.log(`  shares         changed ${pct(t.changed, t.tagged)} of tagged`);
-    console.log(`  cost           avg row ${summary.timing.avgRowMs.toFixed(0)}ms (fetch ${summary.timing.avgFetchMs.toFixed(0)}ms, tag ${summary.timing.avgTagMs.toFixed(0)}ms); ${projectedRows.toLocaleString()} rows -> ${(projectedMs / 3600000).toFixed(1)}h`);
+    console.log(`  proposals      tagged ${t.tagged} | changed ${t.changed} of ${t.compared} compared | unchanged ${t.unchanged} | no prior tags ${t.noPriorTags} | tag failed ${t.tagFailed}${t.resumed ? ` | resumed ${t.resumed}` : ""}`);
+    console.log(`  shares         changed ${pct(t.changed, t.compared)} of rows that had stored tags; ${pct(t.noPriorTags, t.tagged)} of proposals tagged a row that had none`);
+    console.log(`  cost           avg row ${summary.timing.avgRowMs.toFixed(0)}ms (fetch ${summary.timing.avgFetchMs.toFixed(0)}ms, tag ${summary.timing.avgTagMs.toFixed(0)}ms); projected ${(perRowMs / 1000).toFixed(2)}s/row (${projectionBasis}); ${projectedRows.toLocaleString()} rows -> ${projectedMs == null ? "n/a" : `${(projectedMs / 3600000).toFixed(1)}h`}`);
     const SHOWN = 8;
     summary.byHost.slice(0, SHOWN).forEach((h, i) => console.log(`  ${(i === 0 ? "per host" : "").padEnd(15)}${h.host} ${h.total.toLocaleString()}: fetched ${h.fetched} | tagged ${h.tagged}`));
     if (summary.byHost.length > SHOWN) console.log(`  ${"".padEnd(15)}+ ${summary.byHost.length - SHOWN} more host(s), all in the report`);

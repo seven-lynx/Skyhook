@@ -138,9 +138,11 @@ test("refetch: a checkpointed row is not fetched again, and a new row is tagged 
   const summary = summarizeRefetch(results);
   assert.equal(summary.totals.total, 2);
   assert.equal(summary.totals.resumed, 1);
-  assert.equal(summary.totals.fetched, 1);
-  assert.equal(summary.totals.tagged, 1, "only the fresh row is this run's proposal");
+  assert.equal(summary.totals.fetched, 2, "the resumed record carries its fetched status into the report");
+  assert.equal(summary.totals.tagged, 2);
+  assert.equal(summary.totals.compared, 2);
   assert.equal(summary.totals.changed, 1, "['keep'] vs ['new'] is a change");
+  assert.equal(summary.totals.unchanged, 1, "['old'] vs ['old'] is unchanged");
   checkpoint.close();
 });
 

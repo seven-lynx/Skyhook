@@ -206,7 +206,11 @@ export function openCheckpoint(file) {
         let offset = 0;
         while (offset < buffer.length) offset += writeSync(fd, buffer, offset, buffer.length - offset);
         fsyncSync(fd);
-      } catch { /* a checkpoint that cannot be written ends the run at the caller */ }
+      } catch (err) {
+        // A checkpoint that cannot be written ends the run: continuing would claim work that a
+        // restart would have to buy again.
+        throw new Error(`checkpoint write failed: ${err.message}`);
+      }
       rows.set(keyOf(record), record);
     },
     close() { if (fd) { try { closeSync(fd); } catch { /* already closed */ } } },
@@ -296,9 +300,10 @@ function emptyHost() {
  * model made, and how many of those disagree with the tags the row already carries.
  */
 export function summarizeRefetch(results) {
-  const totals = { total: 0, fetched: 0, empty: 0, refused: 0, failed: 0, tagged: 0, changed: 0, unchanged: 0, tagFailed: 0, resumed: 0 };
+  const totals = { total: 0, fetched: 0, empty: 0, refused: 0, failed: 0, tagged: 0, compared: 0, changed: 0, unchanged: 0, noPriorTags: 0, tagFailed: 0, resumed: 0 };
   const fetchMs = { total: 0, rows: 0 };
   const tagMs = { total: 0, rows: 0 };
+  const rowMs = { total: 0, rows: 0 };
   const hosts = new Map();
   const changes = [];
   for (const row of results) {
@@ -307,12 +312,14 @@ export function summarizeRefetch(results) {
     if (!hosts.has(host)) hosts.set(host, emptyHost());
     const bucket = hosts.get(host);
     bucket.total++;
-    // A resumed row was paid for by an earlier run: it is in the selection, not in this run's cost.
-    if (row.resumed) {
-      totals.resumed++;
-      continue;
+    if (row.resumed) totals.resumed++;
+    // Timing comes from the record, not from whether this process fetched it: a resumed report
+    // keeps the cost the first run measured instead of reporting zero.
+    if ((row.totalMs ?? 0) > 0) {
+      rowMs.total += row.totalMs;
+      rowMs.rows++;
     }
-    bucket.fetched += row.status != null && row.status >= 200 && row.status < 300 && row.chars > 0 ? 1 : 0;
+    if (row.status != null && row.status >= 200 && row.status < 300 && row.chars > 0) bucket.fetched++;
     if (row.status != null && row.status >= 200 && row.status < 300) {
       if (row.chars > 0) {
         totals.fetched++;
@@ -333,11 +340,18 @@ export function summarizeRefetch(results) {
       tagMs.rows++;
       const before = new Set((row.existingTags ?? []).map((t) => String(t).toLowerCase()));
       const after = new Set((row.proposal.tags ?? []).map((t) => String(t).toLowerCase()));
-      const same = before.size === after.size && [...after].every((t) => before.has(t));
-      if (same) totals.unchanged++;
-      else {
-        totals.changed++;
-        if (changes.length < 50) changes.push({ url: row.url, before: [...before], after: [...after], category: row.proposal.category ?? null });
+      if (before.size === 0) {
+        // Nothing stored to disagree with: a proposal here is new information, not a change.
+        totals.noPriorTags++;
+        if (changes.length < 50) changes.push({ url: row.url, before: [], after: [...after], category: row.proposal.category ?? null });
+      } else {
+        totals.compared++;
+        const same = before.size === after.size && [...after].every((t) => before.has(t));
+        if (same) totals.unchanged++;
+        else {
+          totals.changed++;
+          if (changes.length < 50) changes.push({ url: row.url, before: [...before], after: [...after], category: row.proposal.category ?? null });
+        }
       }
     } else if (row.tagError) {
       totals.tagFailed++;
@@ -356,8 +370,8 @@ export function summarizeRefetch(results) {
       tagRows: tagMs.rows,
       avgFetchMs: avg(fetchMs.total, fetchMs.rows),
       avgTagMs: avg(tagMs.total, tagMs.rows),
-      avgRowMs: avg(results.reduce((sum, row) => sum + (row.resumed ? 0 : row.totalMs ?? 0), 0), results.filter((row) => !row.resumed).length),
-      wallMs: results.reduce((sum, row) => sum + (row.resumed ? 0 : row.totalMs ?? 0), 0),
+      avgRowMs: avg(rowMs.total, rowMs.rows),
+      wallMs: rowMs.total,
     },
     byHost,
     changes,

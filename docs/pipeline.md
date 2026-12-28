@@ -395,6 +395,29 @@ fetched, and a 5xx or a timeout is disallow for that run. A skip is one checkpoi
 reason, so a restart does not ask again, and the summary prints
 `skipped by policy: N (tos_restricted A, robots B)`.
 
+The selection is grouped by host, so a host that has decided to refuse arrives as one long run: on
+2026-12-28, after 1382 rows of a tier A sweep, en.wikivoyage.org had answered 489 of 496 rows with
+HTTP 429, metmuseum.org 215 of 215, and atlasobscura.com 183 of 183 with HTTP 403. A circuit per
+host stops that. After `--backoff-after N` consecutive 403 or 429 answers (default 5, which
+absorbs a transient refusal while a measured refusing host answers the same status on nearly every
+row) the host is open for the rest of the run: its remaining rows are not requested, and each is
+one checkpoint line with `status: null` and `skipped: "host-backoff"`, so it is neither a policy
+decision nor a refusal. The summary prints `skipped by back-off: N (host H, ...)`. A 429 that
+carries `Retry-After` is obeyed instead - the worker waits that long, capped at 60 s - and its run
+of refusals restarts, so a host that says when to come back is slowed, not abandoned. A 2xx or any
+other answer restarts the run, and with `--per-host` above 1 up to that many rows are already in
+flight when the circuit opens.
+
+A later pass replays what the circuit left behind:
+
+```bash
+skyhook refetch --from refetch-300-seed231.json --only-status skipped --out refetch-resume.json
+```
+
+`--only-status` reads the report's recorded outcome and may name `skipped`, `refused` or `failed`;
+it needs `--from`, and it re-attempts a checkpointed `host-backoff` row while a policy skip stays
+skipped. Without it a checkpointed back-off row is simply resumed and counted, as before.
+
 A page that answers 2xx with text is `fetched`; a 2xx with no text is `empty`; a non-2xx answer is
 `refused`; a transport failure after its retry is `failed`. Only a fetched page is sent to the
 model. The summary counts proposals, how many disagree with the stored tags (`changed`) and how many

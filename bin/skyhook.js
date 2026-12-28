@@ -101,7 +101,7 @@ function helpFor(cmd) {
   promote:    "promote [--dry-run] [--max N]  (re-decide `approved` for held rows; that column only)",
   cull:       "cull plan [--rules FILE] [--out FILE]  |  cull apply [--plan FILE] [--allow-large]  |  cull restore [--journal FILE]  |  cull purge [--soak-days N] [--confirm N]",
   reverify:   "reverify [--tier-a] [--flag broken|parked|spam|score] [--source S] [--from FILE] [--sample N] [--seed N] [--all] [--concurrency N] [--per-host N] [--gap MS] [--retry N] [--timeout MS] [--user-agent UA] [--out FILE] [--json]",
-  refetch:    "refetch [--tier-a] [--flag broken|parked|spam|score] [--source S] [--from FILE] [--sample N] [--seed N] [--all] [--concurrency N] [--per-host N] [--gap MS] [--retry N] [--timeout MS] [--max-bytes N] [--max-chars N] [--provider ID] [--model NAME] [--prompt FILE] [--checkpoint FILE] [--out FILE] [--allow-remote] [--json]",
+  refetch:    "refetch [--tier-a] [--flag broken|parked|spam|score] [--source S] [--from FILE] [--only-status skipped|refused|failed] [--sample N] [--seed N] [--all] [--concurrency N] [--per-host N] [--gap MS] [--retry N] [--backoff-after N] [--timeout MS] [--max-bytes N] [--max-chars N] [--provider ID] [--model NAME] [--prompt FILE] [--checkpoint FILE] [--out FILE] [--allow-remote] [--json]",
     tag:        "tag [--task KEY] [--model NAME] [--provider NAME] [--mode tag|retag-add|retag-replace] [--retry-failed] [--requeue-untagged] [--reask-no-tags] [--batch-size N] [--max N] [--min-tags N] [--tier N] [--model-source X] [--eject]",
     settings:   "settings                       (view)  |  settings allow-remote on|off",
     storage:    "storage                        (view)  |  storage test [--table T]",
@@ -1341,7 +1341,7 @@ async function cmdReverify(a) {
  */
 async function cmdRefetch(a) {
   const c = getConfig();
-  const { DEFAULT_REFETCH, openCheckpoint, runRefetch, shouldTag, summarizeRefetch, writeRefetchReport } = await import("../src/core/refetch.js");
+  const { DEFAULT_BACKOFF, DEFAULT_REFETCH, ONLY_STATUS_CHOICES, openCheckpoint, rowsFromReport, runRefetch, shouldTag, summarizeRefetch, writeRefetchReport } = await import("../src/core/refetch.js");
   const { BROWSER_UA, DEFAULT_PACE, DEFAULT_RETRY, FLAG_CHOICES, clampInt, rowsFromFile, rowsHash, sampleRows, selectRows } = await import("../src/core/reverify.js");
   const { createFetchGate } = await import("../src/core/policy.js");
   const { normalizeRules } = await import("../src/core/cull.js");
@@ -1349,6 +1349,7 @@ async function cmdRefetch(a) {
   const source = val(a, "--source", null);
   const flag = val(a, "--flag", null);
   const from = val(a, "--from", null);
+  const onlyStatus = val(a, "--only-status", null);
   const tierA = has(a, "--tier-a");
   const chosen = [source, flag, from, tierA].filter((x) => x !== null && x !== false).length;
   if (chosen > 1) {
@@ -1358,6 +1359,16 @@ async function cmdRefetch(a) {
   }
   if (flag && !FLAG_CHOICES.includes(flag)) {
     console.error(`refetch: --flag may name ${FLAG_CHOICES.join(", ")} (got "${flag}")`);
+    process.exitCode = 2;
+    return;
+  }
+  if (onlyStatus && !ONLY_STATUS_CHOICES.includes(onlyStatus)) {
+    console.error(`refetch: --only-status may name ${ONLY_STATUS_CHOICES.join(", ")} (got "${onlyStatus}")`);
+    process.exitCode = 2;
+    return;
+  }
+  if (onlyStatus && !from) {
+    console.error("refetch: --only-status selects rows from a report, so it needs --from FILE");
     process.exitCode = 2;
     return;
   }
@@ -1373,7 +1384,7 @@ async function cmdRefetch(a) {
   }
   let sample = null;
   let seed = 0;
-  let perHost; let gapMs; let retry; let timeoutMs; let maxBytes; let maxChars; let concurrency;
+  let perHost; let gapMs; let retry; let backoffAfter; let timeoutMs; let maxBytes; let maxChars; let concurrency;
   try {
     if (sampleArg != null) sample = clampInt(sampleArg, null, "--sample", 1, 1000000);
     else if (!all) sample = 100;
@@ -1385,6 +1396,7 @@ async function cmdRefetch(a) {
     perHost = clampInt(val(a, "--per-host", null), DEFAULT_PACE.perHost, "--per-host", 1, 16);
     gapMs = clampInt(val(a, "--gap", null), DEFAULT_PACE.gapMs, "--gap", 0, 10000);
     retry = clampInt(val(a, "--retry", null), DEFAULT_RETRY, "--retry", 0, 3);
+    backoffAfter = clampInt(val(a, "--backoff-after", null), DEFAULT_BACKOFF.after, "--backoff-after", 1, 1000);
   } catch (err) {
     console.error(`refetch: ${err.message}`);
     process.exitCode = 2;
@@ -1395,7 +1407,7 @@ async function cmdRefetch(a) {
   let db = null;
   try {
     if (mode === "from") {
-      candidates = rowsFromFile(resolve(from));
+      candidates = rowsFromReport(resolve(from), onlyStatus);
     } else {
       const dbFile = c.pipeline?.offlineDb;
       if (!dbFile) throw new Error("pipeline.offlineDb is not configured");
@@ -1464,7 +1476,7 @@ async function cmdRefetch(a) {
   const checkpointFile = val(a, "--checkpoint", join(dir, `checkpoint-${mode}-seed${seed}.jsonl`));
   const out = val(a, "--out", null);
   const checkpoint = openCheckpoint(resolve(checkpointFile));
-  const selectionLabel = mode === "from" ? `file ${from}` : mode === "source" ? `source ${source}` : mode === "flag" ? `tier A flag ${flag}` : "tier A (cull candidates)";
+  const selectionLabel = mode === "from" ? `file ${from}${onlyStatus ? ` (${onlyStatus} only)` : ""}` : mode === "source" ? `source ${source}` : mode === "flag" ? `tier A flag ${flag}` : "tier A (cull candidates)";
   const sampledLabel = sample == null || sample >= candidates.length
     ? `all ${candidates.length.toLocaleString()}`
     : `sampled ${selected.length.toLocaleString()} of ${candidates.length.toLocaleString()} (seed ${seed})`;
@@ -1484,7 +1496,7 @@ async function cmdRefetch(a) {
     timeoutMs,
   });
   const results = await runRefetch(selected, {
-    concurrency, perHost, gapMs, retry, timeoutMs, maxBytes, maxChars, userAgent: BROWSER_UA, tagger, shouldTag, checkpoint, gate,
+    concurrency, perHost, gapMs, retry, backoffAfter, retrySkipped: Boolean(onlyStatus), timeoutMs, maxBytes, maxChars, userAgent: BROWSER_UA, tagger, shouldTag, checkpoint, gate,
     onEach: (row, done, total) => { if (done % 25 === 0 || done === total) process.stderr.write(`  refetched ${done}/${total}\n`); },
   });
   checkpoint.close();
@@ -1505,7 +1517,7 @@ async function cmdRefetch(a) {
     startedAt,
     finishedAt,
     selection: { mode, source: source ?? null, flag: flag ?? null, file: from ? resolve(from) : null, candidates: total, sample: sample == null || sample >= total ? null : sample, seed, selected: selected.length, rowsHash: rowsHash(selected) },
-    fetch: { userAgent: BROWSER_UA, timeoutMs, maxBytes, maxChars, concurrency, perHost, gapMs, retry },
+    fetch: { userAgent: BROWSER_UA, timeoutMs, maxBytes, maxChars, concurrency, perHost, gapMs, retry, backoffAfter, retryAfterCapMs: DEFAULT_BACKOFF.retryAfterCapMs },
     policy: {
       respectRobots: policy.respectRobots !== false,
       allowTosRestricted: policy.allowTosRestricted === true,
@@ -1516,7 +1528,7 @@ async function cmdRefetch(a) {
     tagger: { provider: provider?.id ?? null, baseUrl: provider?.baseUrl ?? null, model: model ?? null, remote: resolved.remote, remoteCalls, promptFile: resolve(promptFile), checkpoint: resolve(checkpointFile) },
     projection: { perRowMs, basis: projectionBasis, rows: projectedRows, concurrency, hours: projectedMs == null ? null : projectedMs / 3600000 },
     ...summary,
-    rows: results.map((row) => ({ id: row.id, url: row.url, finalUrl: row.finalUrl, title: row.title, source: row.source, score: row.score, status: row.status, error: row.error, attempts: row.attempts, bytes: row.bytes, chars: row.chars, fetchMs: row.fetchMs, tagMs: row.tagMs, proposal: row.proposal, tagError: row.tagError, existingTags: row.existingTags ?? [], resumed: !!row.resumed, at: row.at })),
+    rows: results.map((row) => ({ id: row.id, url: row.url, finalUrl: row.finalUrl, title: row.title, source: row.source, score: row.score, status: row.status, error: row.error, skipped: row.skipped ?? null, policyStatus: row.policyStatus ?? null, attempts: row.attempts, bytes: row.bytes, chars: row.chars, fetchMs: row.fetchMs, tagMs: row.tagMs, proposal: row.proposal, tagError: row.tagError, existingTags: row.existingTags ?? [], resumed: !!row.resumed, at: row.at })),
   };
 
   let wrote = null;
@@ -1538,6 +1550,7 @@ async function cmdRefetch(a) {
     console.log(`  policy         skipped by policy: ${t.policySkipped} (tos_restricted ${t.policyTosRestricted}, robots ${t.policyRobots})`);
     const reasons = Object.entries(summary.policyReasons).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
     if (reasons.length) console.log(`  policy detail  ${reasons.map(([reason, n]) => `${reason} ${n}`).join(" | ")}${summary.policyReasons.robots_unreachable ? " (robots_unreachable is disallow for this run)" : ""}`);
+    console.log(`  back-off       skipped by back-off: ${t.backoffSkipped}${summary.backoffHosts.length ? ` (${summary.backoffHosts.map((h) => `host ${h.host} ${h.skipped}`).join(", ")})` : ""}${backoffAfter ? `; breaker after ${backoffAfter} consecutive 403/429` : ""}`);
     console.log(`  proposals      tagged ${t.tagged} | changed ${t.changed} of ${t.compared} compared | unchanged ${t.unchanged} | no prior tags ${t.noPriorTags} | tag failed ${t.tagFailed} | skipped by rule ${t.tagSkipped}${t.resumed ? ` | resumed ${t.resumed}` : ""}`);
     console.log(`  shares         changed ${pct(t.changed, t.compared)} of rows that had stored tags; ${pct(t.noPriorTags, t.tagged)} of proposals tagged a row that had none`);
     console.log(`  cost           avg row ${summary.timing.avgRowMs.toFixed(0)}ms (fetch ${summary.timing.avgFetchMs.toFixed(0)}ms, tag ${summary.timing.avgTagMs.toFixed(0)}ms); projected ${(perRowMs / 1000).toFixed(2)}s/row (${projectionBasis}); ${projectedRows.toLocaleString()} rows -> ${projectedMs == null ? "n/a" : `${(projectedMs / 3600000).toFixed(1)}h`}`);

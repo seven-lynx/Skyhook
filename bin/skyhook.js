@@ -101,7 +101,7 @@ function helpFor(cmd) {
   promote:    "promote [--dry-run] [--max N]  (re-decide `approved` for held rows; that column only)",
   cull:       "cull plan [--rules FILE] [--out FILE]  |  cull apply [--plan FILE] [--allow-large]  |  cull restore [--journal FILE]  |  cull purge [--soak-days N] [--confirm N]",
   reverify:   "reverify [--tier-a] [--flag broken|parked|spam|score] [--source S] [--from FILE] [--sample N] [--seed N] [--all] [--concurrency N] [--per-host N] [--gap MS] [--retry N] [--timeout MS] [--user-agent UA] [--out FILE] [--json]",
-  refetch:    "refetch [--tier-a] [--flag broken|parked|spam|score] [--source S] [--from FILE] [--sample N] [--seed N] [--all] [--concurrency N] [--per-host N] [--gap MS] [--retry N] [--timeout MS] [--max-bytes N] [--max-chars N] [--provider ID] [--model NAME] [--prompt FILE] [--checkpoint FILE] [--out FILE] [--json]",
+  refetch:    "refetch [--tier-a] [--flag broken|parked|spam|score] [--source S] [--from FILE] [--sample N] [--seed N] [--all] [--concurrency N] [--per-host N] [--gap MS] [--retry N] [--timeout MS] [--max-bytes N] [--max-chars N] [--provider ID] [--model NAME] [--prompt FILE] [--checkpoint FILE] [--out FILE] [--allow-remote] [--json]",
     tag:        "tag [--task KEY] [--model NAME] [--provider NAME] [--mode tag|retag-add|retag-replace] [--retry-failed] [--requeue-untagged] [--reask-no-tags] [--batch-size N] [--max N] [--min-tags N] [--tier N] [--model-source X] [--eject]",
     settings:   "settings                       (view)  |  settings allow-remote on|off",
     storage:    "storage                        (view)  |  storage test [--table T]",
@@ -1341,7 +1341,7 @@ async function cmdReverify(a) {
  */
 async function cmdRefetch(a) {
   const c = getConfig();
-  const { DEFAULT_REFETCH, openCheckpoint, runRefetch, summarizeRefetch, writeRefetchReport } = await import("../src/core/refetch.js");
+  const { DEFAULT_REFETCH, openCheckpoint, runRefetch, shouldTag, summarizeRefetch, writeRefetchReport } = await import("../src/core/refetch.js");
   const { BROWSER_UA, DEFAULT_PACE, DEFAULT_RETRY, FLAG_CHOICES, clampInt, rowsFromFile, rowsHash, sampleRows, selectRows } = await import("../src/core/reverify.js");
   const { normalizeRules } = await import("../src/core/cull.js");
 
@@ -1429,20 +1429,31 @@ async function cmdRefetch(a) {
   } catch { /* a DB without the table just has nothing to compare */ }
   try { db?.close(); } catch { /* already closed */ }
 
-  const providers = c.tagging?.providers || [];
-  const wanted = val(a, "--provider", null);
-  let provider = providers.find((p) => p.id === wanted) || getActiveTaggingProvider() || providers[0];
-  if (wanted === "ollama" && !providers.some((p) => p.id === "ollama")) {
-    provider = { id: "ollama", provider: "ollama", baseUrl: "http://127.0.0.1:11434" };
+  const { tag, resolveRefetchProvider } = await import("../src/adapters/tagging/index.js");
+  let resolved;
+  try {
+    resolved = await resolveRefetchProvider({
+      providers: c.tagging?.providers || [],
+      wanted: val(a, "--provider", null),
+      model: val(a, "--model", c.tagging?.model),
+      allowRemote: has(a, "--allow-remote"),
+    });
+  } catch (err) {
+    console.error(`refetch: ${err.message}`);
+    process.exitCode = 2;
+    return;
   }
-  const model = val(a, "--model", c.tagging?.model);
+  const provider = resolved.provider;
+  const model = resolved.model;
+  let remoteCalls = 0;
+  console.log(`  provider       ${provider.baseUrl}${resolved.remote ? " (remote: --allow-remote)" : " (loopback)"} | model ${model}`);
   const promptFile = val(a, "--prompt", join(__dirname, "..", "config", "prompts", "refetch.md"));
   const prompt = readFileSync(resolve(promptFile), "utf8");
   const vocab = { categories: [], tags: [] };
   try { vocab.categories = JSON.parse(readFileSync(join(__dirname, "..", "config", "categories.json"), "utf8")).categories ?? []; } catch { /* the prompt still runs */ }
   try { const raw = JSON.parse(readFileSync(c.tagging?.vocabFile ?? join(__dirname, "..", "config", "tags.json"), "utf8")); vocab.tags = Array.isArray(raw) ? raw : (raw?.tags ?? []); } catch { /* the model gets no controlled list */ }
-  const { tag } = await import("../src/adapters/tagging/index.js");
   const tagger = async (item) => {
+    if (resolved.remote) remoteCalls++;
     const [out] = await tag([item], { provider, model, prompt, vocab });
     if (out?._tagError) throw new Error(out._tagError);
     return { category: out?.category ?? null, subcategory: out?.subcategory ?? null, tags: out?.tags ?? [] };
@@ -1460,7 +1471,7 @@ async function cmdRefetch(a) {
   const startedAt = new Date().toISOString();
   const started = Date.now();
   const results = await runRefetch(selected, {
-    concurrency, perHost, gapMs, retry, timeoutMs, maxBytes, maxChars, userAgent: BROWSER_UA, tagger, checkpoint,
+    concurrency, perHost, gapMs, retry, timeoutMs, maxBytes, maxChars, userAgent: BROWSER_UA, tagger, shouldTag, checkpoint,
     onEach: (row, done, total) => { if (done % 25 === 0 || done === total) process.stderr.write(`  refetched ${done}/${total}\n`); },
   });
   checkpoint.close();
@@ -1482,7 +1493,7 @@ async function cmdRefetch(a) {
     finishedAt,
     selection: { mode, source: source ?? null, flag: flag ?? null, file: from ? resolve(from) : null, candidates: total, sample: sample == null || sample >= total ? null : sample, seed, selected: selected.length, rowsHash: rowsHash(selected) },
     fetch: { userAgent: BROWSER_UA, timeoutMs, maxBytes, maxChars, concurrency, perHost, gapMs, retry },
-    tagger: { provider: provider?.id ?? null, baseUrl: provider?.baseUrl ?? null, model: model ?? null, promptFile: resolve(promptFile), checkpoint: resolve(checkpointFile) },
+    tagger: { provider: provider?.id ?? null, baseUrl: provider?.baseUrl ?? null, model: model ?? null, remote: resolved.remote, remoteCalls, promptFile: resolve(promptFile), checkpoint: resolve(checkpointFile) },
     projection: { perRowMs, basis: projectionBasis, rows: projectedRows, concurrency, hours: projectedMs == null ? null : projectedMs / 3600000 },
     ...summary,
     rows: results.map((row) => ({ id: row.id, url: row.url, finalUrl: row.finalUrl, title: row.title, source: row.source, score: row.score, status: row.status, error: row.error, attempts: row.attempts, bytes: row.bytes, chars: row.chars, fetchMs: row.fetchMs, tagMs: row.tagMs, proposal: row.proposal, tagError: row.tagError, existingTags: row.existingTags ?? [], resumed: !!row.resumed, at: row.at })),
@@ -1504,15 +1515,20 @@ async function cmdRefetch(a) {
     console.log(`  selection      ${selectionLabel}, ${sampledLabel}`);
     console.log(`  fetch          full GET, ${concurrency} at a time, ${perHost} per host${gapMs ? ` with a ${gapMs}ms gap` : " with no gap"}, ${retry === 1 ? "1 retry" : `${retry} retries`}, timeout ${timeoutMs}ms, cap ${maxChars} chars`);
     console.log(`  pages          fetched ${t.fetched} | empty ${t.empty} | refused ${t.refused} | failed ${t.failed} (of ${t.total})`);
-    console.log(`  proposals      tagged ${t.tagged} | changed ${t.changed} of ${t.compared} compared | unchanged ${t.unchanged} | no prior tags ${t.noPriorTags} | tag failed ${t.tagFailed}${t.resumed ? ` | resumed ${t.resumed}` : ""}`);
+    console.log(`  proposals      tagged ${t.tagged} | changed ${t.changed} of ${t.compared} compared | unchanged ${t.unchanged} | no prior tags ${t.noPriorTags} | tag failed ${t.tagFailed} | skipped by rule ${t.tagSkipped}${t.resumed ? ` | resumed ${t.resumed}` : ""}`);
     console.log(`  shares         changed ${pct(t.changed, t.compared)} of rows that had stored tags; ${pct(t.noPriorTags, t.tagged)} of proposals tagged a row that had none`);
     console.log(`  cost           avg row ${summary.timing.avgRowMs.toFixed(0)}ms (fetch ${summary.timing.avgFetchMs.toFixed(0)}ms, tag ${summary.timing.avgTagMs.toFixed(0)}ms); projected ${(perRowMs / 1000).toFixed(2)}s/row (${projectionBasis}); ${projectedRows.toLocaleString()} rows -> ${projectedMs == null ? "n/a" : `${(projectedMs / 3600000).toFixed(1)}h`}`);
     const SHOWN = 8;
     summary.byHost.slice(0, SHOWN).forEach((h, i) => console.log(`  ${(i === 0 ? "per host" : "").padEnd(15)}${h.host} ${h.total.toLocaleString()}: fetched ${h.fetched} | tagged ${h.tagged}`));
     if (summary.byHost.length > SHOWN) console.log(`  ${"".padEnd(15)}+ ${summary.byHost.length - SHOWN} more host(s), all in the report`);
     console.log(`  elapsed        ${((Date.now() - started) / 1000).toFixed(1)}s`);
+    console.log(`  remote calls   ${remoteCalls}`);
     if (wrote) console.log(`  wrote          ${wrote}`);
     console.log(`  checkpoint     ${resolve(checkpointFile)}`);
+  }
+  if (remoteCalls > 0) {
+    console.error("refetch: a non-loopback model call was made; this run is local only");
+    process.exitCode = 1;
   }
 }
 

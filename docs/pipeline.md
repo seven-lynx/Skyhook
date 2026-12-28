@@ -373,6 +373,19 @@ files: the checkpoint (default `<dataDir>/refetch/checkpoint-<mode>-seed<N>.json
 named by `--out`. A proposal is never applied - `tag` remains the verb that writes tags. When the
 config has no `ollama` entry, `--provider ollama` means the local daemon at `127.0.0.1:11434`.
 
+**The run is local-only.** With no `--provider` it uses Ollama at `127.0.0.1:11434`, never the
+provider settings call active and never the first configured one. A provider whose URL is not
+loopback is refused unless `--allow-remote` is given; an Ollama model must be installed on this
+machine (a refusal names what `ollama list` has), and an entry Ollama reports with `remote_host` or
+a name ending in `-cloud` is refused. The run prints its provider and model once at the start, and
+its last line counts model calls made to a non-loopback URL - any such call is a failure. So the
+heavy sweep cannot spend API credit by accident: it has to be told to, explicitly, and then says so.
+
+Only a page whose text could overturn the cheap verdict is sent to the model: a 2xx page with text
+whose row was `is_broken`, `is_parked` or had a low score. A `spam`-only row is left to the cheap
+rule, because page text does not settle whether a page is spam, and a row the checkpoint already
+holds is never fetched or tagged again.
+
 A page that answers 2xx with text is `fetched`; a 2xx with no text is `empty`; a non-2xx answer is
 `refused`; a transport failure after its retry is `failed`. Only a fetched page is sent to the
 model. The summary counts proposals, how many disagree with the stored tags (`changed`) and how many

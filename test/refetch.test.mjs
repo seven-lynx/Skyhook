@@ -5,7 +5,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import {
   DEFAULT_REFETCH, decodeEntities, fetchPage, htmlToText, keyOf, openCheckpoint,
-  runRefetch, summarizeRefetch, titleOf,
+  runRefetch, shouldTag, summarizeRefetch, titleOf,
 } from "../src/core/refetch.js";
 
 test("refetch: htmlToText drops markup, scripts and styles and keeps block text", () => {
@@ -174,4 +174,14 @@ test("refetch: a refused page is counted, not tagged", async () => {
 test("refetch: DEFAULT_REFETCH caps a page so a long run cannot hold a huge body", () => {
   assert.ok(DEFAULT_REFETCH.maxBytes > 0 && DEFAULT_REFETCH.maxBytes <= 4 * 1024 * 1024);
   assert.ok(DEFAULT_REFETCH.maxChars > 0 && DEFAULT_REFETCH.maxChars < DEFAULT_REFETCH.maxBytes);
+});
+
+test("refetch: shouldTag tags a row whose cheap verdict a fetched page contradicts", () => {
+  const page = { status: 200, chars: 100 };
+  assert.equal(shouldTag({ score: 1, flags: { is_broken: false, is_parked: false, is_spam: false } }, page), true);
+  assert.equal(shouldTag({ score: 8, flags: { is_broken: true } }, page), true, "broken, but the page answered");
+  assert.equal(shouldTag({ score: 8, flags: { is_parked: true } }, page), true, "parked, but the page has text");
+  assert.equal(shouldTag({ score: 8, flags: { is_spam: true } }, page), false, "spam-only is left to the cheap rule");
+  assert.equal(shouldTag({ score: 8, flags: {} }, page), true, "nothing settled this row (a --source sweep)");
+  assert.equal(shouldTag({ score: 1, flags: { is_broken: true } }, { status: 403, chars: 0 }), false, "no page, no tag");
 });

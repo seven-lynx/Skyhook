@@ -16,7 +16,7 @@
 import { readFileSync, existsSync } from "fs";
 import { getConfig } from "../../config.js";
 import {
-  ensureOllamaRunning, isOllamaProvider, loadOllamaModel, ollamaLoadedModels,
+  ensureOllamaRunning, isLocalUrl, isOllamaProvider, loadOllamaModel, ollamaLoadedModels,
   ollamaStatus, sameOllamaModel, unloadAllOllamaModels, unloadOllamaModel,
 } from "./ollama.js";
 
@@ -462,6 +462,70 @@ export async function maybeEjectAfterTask(provider, model = null) {
   const result = await ejectModels(provider, model);
   if (!result.ok) return { error: result.error };
   return { ejected: true, unloaded: result.unloaded, alreadyUnloaded: !!result.alreadyUnloaded };
+}
+
+/** The local daemon `refetch` falls back to: never the active or first configured provider. */
+export const LOCAL_OLLAMA = Object.freeze({ id: "ollama", provider: "ollama", baseUrl: "http://127.0.0.1:11434" });
+
+/** `name@q4_k_m` and a bare `name` both compare as Ollama's `name:latest`. */
+function canonicalModel(name) {
+  const base = String(name ?? "").trim().split("@")[0];
+  if (base === "") return "";
+  return base.includes(":") ? base : `${base}:latest`;
+}
+
+/** What Ollama reports as installed; `/api/tags` is the only list that says what can run here. */
+async function probeOllamaTags(baseUrl, fetchImpl = fetch) {
+  const url = `${String(baseUrl).replace(/\/+$/, "")}/api/tags`;
+  const res = await fetchImpl(url, { headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  return Array.isArray(data?.models) ? data.models : [];
+}
+
+/**
+ * Resolve the provider a `refetch` run may use. The run is local-only: with no `--provider` it uses
+ * the local Ollama rather than whatever provider settings call active, a non-loopback URL is refused
+ * unless `--allow-remote` is explicit, and an Ollama model must be installed here and not remote.
+ * Every refusal names the fact that caused it, in one line.
+ */
+export async function resolveRefetchProvider({ providers = [], wanted = null, model = null, allowRemote = false, probeTags = probeOllamaTags } = {}) {
+  let provider;
+  if (wanted == null) {
+    provider = { ...LOCAL_OLLAMA };
+  } else if (wanted === "ollama" && !providers.some((p) => (p.id ?? p.provider) === "ollama")) {
+    provider = { ...LOCAL_OLLAMA };
+  } else {
+    provider = providers.find((p) => (p.id ?? p.provider) === wanted);
+    if (!provider) {
+      const known = providers.map((p) => p.id ?? p.provider).filter(Boolean).join(", ") || "(none)";
+      throw new Error(`no provider "${wanted}" in tagging.providers; it has: ${known}`);
+    }
+  }
+  const remote = !isLocalUrl(provider.baseUrl);
+  if (remote && !allowRemote) {
+    throw new Error(`refusing provider "${provider.id ?? wanted}" at ${provider.baseUrl}: not loopback; the re-tag runs on local Ollama only (--allow-remote overrides)`);
+  }
+  const chosen = model ?? provider.model ?? null;
+  if (isOllamaProvider(provider)) {
+    if (!chosen) throw new Error(`no model: pass --model (Ollama at ${provider.baseUrl})`);
+    let entries;
+    try {
+      entries = await probeTags(provider.baseUrl);
+    } catch (err) {
+      throw new Error(`cannot list models from Ollama at ${provider.baseUrl}: ${err.message}`);
+    }
+    const names = entries.map((e) => e.name ?? e.model).filter(Boolean);
+    const want = canonicalModel(chosen);
+    const entry = entries.find((e) => canonicalModel(e.name ?? e.model) === want);
+    if (!entry) {
+      throw new Error(`model "${chosen}" is not installed in Ollama at ${provider.baseUrl}; it has: ${names.join(", ") || "(none)"}`);
+    }
+    if (entry.remote_host || /-cloud$/i.test(String(entry.name ?? entry.model ?? ""))) {
+      throw new Error(`model "${chosen}" is remote (Ollama reports ${entry.remote_host ?? "a -cloud name"}); this run is local only`);
+    }
+  }
+  return { provider, model: chosen, remote };
 }
 
 export function loadText(file) {

@@ -139,7 +139,7 @@ Env fallbacks: `FLARESOLVERR_ENABLED=1`, `FLARESOLVERR_EXE`, `FLARESOLVERR_URL`,
 | `import-staged` | Import staged seeder JSONL into the offline DB (the step `pull` runs, on its own) |
 | `cull` | Retire low-quality URLs: `plan` (read-only, writes a hashed plan), `apply` (soft, journaled), `restore`, `purge` (after a soak, with a typed count) |
 | `reverify` | Re-check URL liveness: HEAD, then a ranged GET when HEAD refuses; paces `--per-host` with a `--gap` and retries a transport failure once (`--retry`); read-only, writes only `--out` |
-| `refetch` | Download each page's text again and re-tag it from that text: resumable (`--checkpoint`), paced per host, read-only, writes only the checkpoint and `--out` |
+| `refetch` | Download each page's text again and re-tag it from that text: resumable (`--checkpoint`), paced per host, local Ollama only, read-only, writes only the checkpoint and `--out` |
 | `search <query>` | Search the offline DB with FTS5 BM25 (`--limit`, `--rebuild`, `--json`) |
 | `settings` | View or toggle node settings (`allow-remote`) |
 | `storage` | Show the configured storage target (`storage test` probes it read-only) |

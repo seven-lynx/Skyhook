@@ -250,7 +250,8 @@ export async function runRefetch(rows, opts = {}) {
       let tagError = null;
       let tagMs = 0;
       const usable = page.status != null && page.status >= 200 && page.status < 300 && page.text.length > 0;
-      if (usable && opts.tagger) {
+      const tagThis = usable && Boolean(opts.tagger) && (opts.shouldTag ? opts.shouldTag(row, page) : true);
+      if (tagThis) {
         const tagStarted = Date.now();
         try {
           proposal = await opts.tagger({
@@ -281,6 +282,7 @@ export async function runRefetch(rows, opts = {}) {
         proposal,
         tagError,
         totalMs: Date.now() - started,
+        tagSkipped: usable && !tagThis,
       };
       results[index] = { ...row, ...record };
       checkpoint?.append(record);
@@ -296,11 +298,25 @@ function emptyHost() {
 }
 
 /**
+ * The cheap rule already settled a row from its flags and score; page text can overturn a `broken`
+ * or `parked` verdict or a low score, because those recorded a failed or missing fetch. It cannot
+ * overturn `spam`, which is a judgment about the page's purpose, so a spam-only row is left alone.
+ * A row with no cheap signal at all (a `--source` sweep) has nothing settled about it: tag it.
+ */
+export function shouldTag(row, page) {
+  if (!(page.status != null && page.status >= 200 && page.status < 300 && page.chars > 0)) return false;
+  const flags = row.flags ?? {};
+  const judged = flags.is_broken === true || flags.is_parked === true || flags.is_spam === true || (row.score != null && row.score <= 2);
+  if (!judged) return true;
+  return flags.is_broken === true || flags.is_parked === true || (row.score != null && row.score <= 2);
+}
+
+/**
  * Counts a run in the terms a reader decides from: how many pages came back, how many proposals the
  * model made, and how many of those disagree with the tags the row already carries.
  */
 export function summarizeRefetch(results) {
-  const totals = { total: 0, fetched: 0, empty: 0, refused: 0, failed: 0, tagged: 0, compared: 0, changed: 0, unchanged: 0, noPriorTags: 0, tagFailed: 0, resumed: 0 };
+  const totals = { total: 0, fetched: 0, empty: 0, refused: 0, failed: 0, tagged: 0, compared: 0, changed: 0, unchanged: 0, noPriorTags: 0, tagFailed: 0, tagSkipped: 0, resumed: 0 };
   const fetchMs = { total: 0, rows: 0 };
   const tagMs = { total: 0, rows: 0 };
   const rowMs = { total: 0, rows: 0 };
@@ -355,6 +371,8 @@ export function summarizeRefetch(results) {
       }
     } else if (row.tagError) {
       totals.tagFailed++;
+    } else if (row.tagSkipped) {
+      totals.tagSkipped++;
     }
   }
   const byHost = [...hosts.entries()]

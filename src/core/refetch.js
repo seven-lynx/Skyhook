@@ -13,10 +13,21 @@
  */
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "fs";
 import { dirname } from "path";
-import { BROWSER_UA, DEFAULT_PACE, DEFAULT_RETRY, RETRYABLE_ERRORS, createPacer, hostOf } from "./reverify.js";
+import { BROWSER_UA, DEFAULT_PACE, DEFAULT_RETRY, RETRYABLE_ERRORS, createPacer, hostOf, rowsFromFile } from "./reverify.js";
 
 /** The defaults a run uses unless a caller says otherwise. */
 export const DEFAULT_REFETCH = { timeoutMs: 15000, maxBytes: 512 * 1024, maxChars: 6000 };
+
+/**
+ * One host that answers 403 or 429 this many times running is not asked again: five absorbs a
+ * transient refusal without costing more than four extra requests, and the measured sweeps show a
+ * refusing host answers the same status on nearly every row, so the fifth answer is as good as the
+ * five hundredth. A Retry-After longer than the cap is obeyed only as far as the cap.
+ */
+export const DEFAULT_BACKOFF = { after: 5, retryAfterCapMs: 60000 };
+
+/** The outcome classes `--only-status` may select from an earlier report. */
+export const ONLY_STATUS_CHOICES = ["skipped", "refused", "failed"];
 
 const ENTITIES = {
   amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "-", mdash: "-", hellip: "...",
@@ -65,6 +76,20 @@ function codeOf(err) {
   if (code) return String(code);
   if (err?.name === "AbortError" || err?.name === "TimeoutError" || /abort|timeout/i.test(err?.message ?? "")) return "TIMEOUT";
   return String(err?.name ?? "ERROR");
+}
+
+/**
+ * A Retry-After header is seconds or an HTTP date; either becomes milliseconds, and anything else
+ * becomes null so the answer is treated as a plain refusal rather than a wait of no known length.
+ */
+export function retryAfterMsOf(value) {
+  if (value == null) return null;
+  const text = String(value).trim();
+  if (!text) return null;
+  const seconds = Number(text);
+  if (Number.isFinite(seconds)) return seconds >= 0 ? Math.round(seconds * 1000) : null;
+  const at = Date.parse(text);
+  return Number.isFinite(at) ? Math.max(0, at - Date.now()) : null;
 }
 
 /** Read at most `maxBytes` of a body, so a huge page cannot hold a long run's memory. */
@@ -138,6 +163,7 @@ export async function fetchPage(url, opts = {}) {
         chars: text.length,
         title: titleOf(html),
         text,
+        retryAfterMs: res.status === 429 ? retryAfterMsOf(res.headers?.get?.("retry-after")) : null,
       };
     } catch (err) {
       const error = codeOf(err);
@@ -152,6 +178,7 @@ export async function fetchPage(url, opts = {}) {
         chars: 0,
         title: null,
         text: "",
+        retryAfterMs: null,
       };
       if (attempt === tries || !RETRYABLE_ERRORS.has(error)) return last;
       await sleep(retryDelayMs * attempt);
@@ -218,12 +245,98 @@ export function openCheckpoint(file) {
 }
 
 /**
+ * One circuit per host. A refusal without a Retry-After counts toward opening it; a 429 that names
+ * a wait is obeyed instead - the caller sleeps that long, capped - and the run of refusals restarts,
+ * so a host asking to be left alone is slowed rather than written off. Any other answer closes the
+ * run. `countSkip` counts the rows the open circuit left unrequested, per host, for the summary.
+ */
+export function createHostBreaker({ after = DEFAULT_BACKOFF.after, retryAfterCapMs = DEFAULT_BACKOFF.retryAfterCapMs, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
+  const hosts = new Map();
+  const stateOf = (host) => {
+    let state = hosts.get(host);
+    if (!state) {
+      state = { consecutive: 0, open: false, skipped: 0 };
+      hosts.set(host, state);
+    }
+    return state;
+  };
+  return {
+    after,
+    isOpen(host) { return stateOf(host).open; },
+    /** Record one status answer; returns the wait actually taken, or null. */
+    async record(host, status, retryAfterMs = null) {
+      const state = stateOf(host);
+      if (status !== 403 && status !== 429) {
+        state.consecutive = 0;
+        return null;
+      }
+      if (status === 429 && retryAfterMs != null) {
+        state.consecutive = 0;
+        const wait = Math.min(Math.max(0, retryAfterMs), retryAfterCapMs);
+        await sleep(wait);
+        return wait;
+      }
+      state.consecutive++;
+      if (!state.open && state.consecutive >= after) state.open = true;
+      return null;
+    },
+    countSkip(host) { stateOf(host).skipped++; },
+    openHosts() {
+      return [...hosts.entries()]
+        .filter(([, state]) => state.skipped > 0)
+        .map(([host, state]) => ({ host, skipped: state.skipped }))
+        .sort((a, b) => b.skipped - a.skipped || (a.host < b.host ? -1 : a.host > b.host ? 1 : 0));
+    },
+  };
+}
+
+/** What a recorded row's outcome is called by `--only-status`. */
+export function outcomeOf(record) {
+  if (record?.skipped) return "skipped";
+  if (record?.status != null) return record.status >= 200 && record.status < 300 ? "fetched" : "refused";
+  return "failed";
+}
+
+/**
+ * Rows from a `refetch` report, optionally only those whose outcome names one class. The second
+ * pass after a back-off is `--from report.json --only-status skipped`, so the filter reads the
+ * report's recorded outcome; a plain URL list or array still goes through `rowsFromFile`, but a
+ * status filter over a file with no outcomes is refused rather than guessed at.
+ */
+export function rowsFromReport(file, onlyStatus = null) {
+  if (!onlyStatus) return rowsFromFile(file);
+  const text = readFileSync(file, "utf8");
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(`--only-status needs a refetch report (JSON with a rows array) that records each outcome, not ${file}`);
+  }
+  const list = Array.isArray(parsed?.rows) ? parsed.rows : null;
+  if (!list) throw new Error(`--only-status needs a refetch report (JSON with a rows array) that records each outcome, not ${file}`);
+  const seen = new Set();
+  const rows = [];
+  for (const item of list) {
+    const record = typeof item === "string" ? { url: item } : item;
+    const url = String(record?.url ?? "").trim();
+    if (!url || !/^https?:\/\//i.test(url) || seen.has(url)) continue;
+    if (outcomeOf(record) !== onlyStatus) continue;
+    seen.add(url);
+    rows.push({ id: record.id ?? null, url, title: record.title ?? null, source: "(file)", score: record.score ?? null, flags: {} });
+  }
+  return rows;
+}
+
+/**
  * Fetch and tag every selected row, preserving selection order. A row already in the checkpoint is
  * reused, not fetched again. `gate` is the fetch policy (`createFetchGate`): it runs inside the
  * same per-host lane as the page request, and a refusal is recorded as a policy skip instead of a
  * fetch, so a restricted row or a robots-disallowed path costs no request and a resume does not ask
- * again. `tagger` receives `{ id, url, title, description, content }` and returns
- * `{ category, subcategory, tags }`; a throw is recorded per row and never ends the run.
+ * again. A host that answers 403 or 429 `backoffAfter` times running opens a per-host circuit: its
+ * remaining rows cost no request and are recorded as `skipped: "host-backoff"`, which a later
+ * `--only-status skipped` pass re-runs (`retrySkipped`). `tagger` receives
+ * `{ id, url, title, description, content }` and returns `{ category, subcategory, tags }`; a throw
+ * is recorded per row and never ends the run.
  */
 export async function runRefetch(rows, opts = {}) {
   const concurrency = Math.max(1, Math.min(opts.concurrency ?? 4, rows.length || 1));
@@ -234,6 +347,11 @@ export async function runRefetch(rows, opts = {}) {
     sleep: opts.sleep,
   });
   const checkpoint = opts.checkpoint ?? null;
+  const breaker = createHostBreaker({
+    after: opts.backoffAfter ?? DEFAULT_BACKOFF.after,
+    retryAfterCapMs: opts.retryAfterCapMs ?? DEFAULT_BACKOFF.retryAfterCapMs,
+    sleep: opts.sleep,
+  });
   const results = new Array(rows.length);
   let next = 0;
   async function worker() {
@@ -242,7 +360,10 @@ export async function runRefetch(rows, opts = {}) {
       if (index >= rows.length) return;
       const row = rows[index];
       const prior = checkpoint?.rows.get(keyOf(row));
-      if (prior) {
+      // A second pass asks for the rows an open circuit left unrequested; a policy skip is a
+      // decision, not a lost row, so it stays skipped on any pass.
+      const retryable = opts.retrySkipped === true && prior?.skipped === "host-backoff";
+      if (prior && !retryable) {
         results[index] = { ...row, ...prior, resumed: true };
         opts.onEach?.(results[index], index + 1, rows.length);
         continue;
@@ -280,7 +401,43 @@ export async function runRefetch(rows, opts = {}) {
           continue;
         }
       }
-      const page = await pacer.run(host, () => fetchPage(row.url, opts));
+      // The refusal count and the circuit are both read and written inside the host's lane, so a
+      // worker that was already queued for this host sees the previous answer. With `--per-host`
+      // above 1, up to that many rows are in flight when the circuit opens and are still requested.
+      const attempt = await pacer.run(host, async () => {
+        if (breaker.isOpen(host)) return { open: true, page: null };
+        const got = await fetchPage(row.url, opts);
+        await breaker.record(host, got.status, got.retryAfterMs);
+        return { open: false, page: got };
+      });
+      if (attempt.open) {
+        const record = {
+          id: row.id ?? null,
+          at: new Date().toISOString(),
+          url: row.url,
+          finalUrl: null,
+          title: row.title ?? null,
+          status: null,
+          error: null,
+          attempts: 0,
+          bytes: 0,
+          chars: 0,
+          fetchMs: 0,
+          tagMs: 0,
+          proposal: null,
+          tagError: null,
+          totalMs: Date.now() - started,
+          tagSkipped: false,
+          skipped: "host-backoff",
+          policyStatus: null,
+        };
+        results[index] = { ...row, ...record };
+        breaker.countSkip(host);
+        checkpoint?.append(record);
+        opts.onEach?.(results[index], index + 1, rows.length);
+        continue;
+      }
+      const page = attempt.page;
       let proposal = null;
       let tagError = null;
       let tagMs = 0;
@@ -351,8 +508,9 @@ export function shouldTag(row, page) {
  * model made, and how many of those disagree with the tags the row already carries.
  */
 export function summarizeRefetch(results) {
-  const totals = { total: 0, fetched: 0, empty: 0, refused: 0, failed: 0, tagged: 0, compared: 0, changed: 0, unchanged: 0, noPriorTags: 0, tagFailed: 0, tagSkipped: 0, resumed: 0, policySkipped: 0, policyTosRestricted: 0, policyRobots: 0 };
+  const totals = { total: 0, fetched: 0, empty: 0, refused: 0, failed: 0, tagged: 0, compared: 0, changed: 0, unchanged: 0, noPriorTags: 0, tagFailed: 0, tagSkipped: 0, resumed: 0, policySkipped: 0, policyTosRestricted: 0, policyRobots: 0, backoffSkipped: 0 };
   const policyReasons = {};
+  const backoffSkips = new Map();
   const fetchMs = { total: 0, rows: 0 };
   const tagMs = { total: 0, rows: 0 };
   const rowMs = { total: 0, rows: 0 };
@@ -372,6 +530,13 @@ export function summarizeRefetch(results) {
       rowMs.rows++;
     }
     if (row.skipped) {
+      if (row.skipped === "host-backoff") {
+        // An open circuit wrote this row off for this run: it is neither a policy decision nor a
+        // refusal, and a second pass can pick it up again.
+        totals.backoffSkipped++;
+        backoffSkips.set(host, (backoffSkips.get(host) ?? 0) + 1);
+        continue;
+      }
       // A policy skip is not a fetch outcome: it belongs in its own count, and it stays a skip in
       // the totals whether this process asked or a checkpoint from an earlier run answered.
       totals.policySkipped++;
@@ -427,6 +592,9 @@ export function summarizeRefetch(results) {
   return {
     totals,
     policyReasons,
+    backoffHosts: [...backoffSkips.entries()]
+      .map(([host, skipped]) => ({ host, skipped }))
+      .sort((a, b) => b.skipped - a.skipped || (a.host < b.host ? -1 : a.host > b.host ? 1 : 0)),
     timing: {
       fetchMs: fetchMs.total,
       fetchRows: fetchMs.rows,

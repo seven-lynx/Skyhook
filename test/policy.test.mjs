@@ -88,6 +88,32 @@ test("a restricted host is flagged and enriched only with explicit opt-in", asyn
   assert.equal(on.calls[1], "https://www.linkedin.com/in/someone");
 });
 
+test("one robots.txt request per origin even when fetches start together", async () => {
+  const cfg = cfgWith({ respectRobots: true });
+  let robotsCalls = 0;
+  const fetcher = async (url) => {
+    if (String(url).endsWith("/robots.txt")) {
+      robotsCalls++;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return new Response("User-agent: *\nAllow: /\n", { status: 200 });
+    }
+    return new Response("ok", { status: 200 });
+  };
+  const gate = createFetchGate({ cfg, fetcher });
+  const verdicts = await Promise.all([
+    gate("https://same.example/a"),
+    gate("https://same.example/b"),
+    gate("https://same.example/c"),
+  ]);
+  assert.equal(robotsCalls, 1, "concurrent rows share one in-flight robots.txt request");
+  assert.deepEqual(verdicts.map((v) => v.allowed), [true, true, true]);
+
+  const separate = createFetchGate({ cfg, fetcher });
+  await separate("https://other.example/a");
+  await separate("https://other.example/b");
+  assert.equal(robotsCalls, 2, "the cache is per gate, so a second run asks once more");
+});
+
 test("the seed pipeline flags a restricted host on the staged row", async () => {
   const dir = join(tmp, "seed");
   const dataDir = join(dir, "data");

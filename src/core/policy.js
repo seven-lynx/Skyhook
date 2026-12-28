@@ -162,6 +162,8 @@ export function createFetchGate({
   fetcher = (...args) => globalThis.fetch(...args),
   userAgent = cfg.userAgent,
   robotsCache = new Map(),
+  maxBytes = null,
+  timeoutMs = 8000,
 } = {}) {
   const policy = cfg.fetchPolicy ?? {};
   return async function gate(url) {
@@ -179,14 +181,24 @@ export function createFetchGate({
       return { allowed: false, tos_restricted, reason: "invalid_url" };
     }
     const origin = `${u.protocol}//${u.host}`;
-    let robots = robotsCache.get(origin);
-    if (!robots) {
-      robots = await fetchRobotsPolicy(origin, {
+    // The map holds the in-flight promise, not the finished verdict, so four workers that reach
+    // one host together still fetch its robots.txt once instead of racing four requests.
+    let pending = robotsCache.get(origin);
+    if (!pending) {
+      pending = fetchRobotsPolicy(origin, {
         fetcher,
         userAgent,
-        maxBytes: policy.robotsMaxBytes ?? 512000,
+        maxBytes: maxBytes ?? policy.robotsMaxBytes ?? 512000,
+        timeoutMs,
       });
-      robotsCache.set(origin, robots);
+      robotsCache.set(origin, pending);
+    }
+    let robots;
+    try {
+      robots = await pending;
+    } catch {
+      robotsCache.delete(origin);
+      return { allowed: false, tos_restricted, reason: "robots_unreachable" };
     }
     if (robots.kind === "allow_all") return { allowed: true, tos_restricted, reason: robots.reason, status: robots.status };
     if (robots.kind === "disallow_all") {

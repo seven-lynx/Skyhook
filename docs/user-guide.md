@@ -202,7 +202,7 @@ package.json `bin` entry). The CLI command array has 32 entries, including the
 | promote | `promote [--dry-run] [--max N]` (re-decide `approved` for rows the upload held back; writes that column only) |
 | cull | `cull plan [--rules FILE] [--out FILE]` \| `cull apply [--plan FILE] [--allow-large]` \| `cull restore [--journal FILE]` \| `cull purge [--soak-days N] [--confirm N]` |
 | reverify | `reverify [--tier-a] [--flag broken\|parked\|spam\|score] [--source X] [--from FILE] [--sample N] [--seed N] [--all] [--concurrency N] [--per-host N] [--gap MS] [--retry N] [--timeout MS] [--out FILE]` (read-only liveness) |
-| refetch | `refetch [--tier-a] [--flag broken\|parked\|spam\|score] [--source X] [--from FILE] [--sample N] [--seed N] [--all] [--concurrency N] [--per-host N] [--gap MS] [--retry N] [--timeout MS] [--max-bytes N] [--max-chars N] [--provider ID] [--model NAME] [--prompt FILE] [--checkpoint FILE] [--out FILE]` (fetch the page, re-tag, report only) |
+| refetch | `refetch [--tier-a] [--flag broken\|parked\|spam\|score] [--source X] [--from FILE] [--sample N] [--seed N] [--all] [--concurrency N] [--per-host N] [--gap MS] [--retry N] [--timeout MS] [--max-bytes N] [--max-chars N] [--provider ID] [--model NAME] [--prompt FILE] [--checkpoint FILE] [--out FILE]` (fetch the page, re-tag, report only; honors `fetchPolicy`) |
 | import-staged | `import-staged` (no flags) |
 | search | `search <query> [--limit N] [--rebuild] [--json]` (FTS5 BM25 over the offline DB; `--rebuild` refreshes the index) |
 | settings | `settings` (view) \| `settings allow-remote on\|off` |

@@ -386,6 +386,15 @@ whose row was `is_broken`, `is_parked` or had a low score. A `spam`-only row is 
 rule, because page text does not settle whether a page is spam, and a row the checkpoint already
 holds is never fetched or tagged again.
 
+Before a page is requested, `refetch` runs the same fetch policy as the rest of the pipeline. A row
+whose host is `tos_restricted` - the same flag the seeder stages when `fetchPolicy` names the host -
+is skipped unless `allowTosRestricted` is on, and a path its origin's `robots.txt` disallows is
+skipped. Each origin's `robots.txt` is read once per run, through the same per-host lane and gap as
+the page GET, capped by `robotsMaxBytes` and the run's `--timeout`; a 4xx means the path may be
+fetched, and a 5xx or a timeout is disallow for that run. A skip is one checkpoint line carrying its
+reason, so a restart does not ask again, and the summary prints
+`skipped by policy: N (tos_restricted A, robots B)`.
+
 A page that answers 2xx with text is `fetched`; a 2xx with no text is `empty`; a non-2xx answer is
 `refused`; a transport failure after its retry is `failed`. Only a fetched page is sent to the
 model. The summary counts proposals, how many disagree with the stored tags (`changed`) and how many

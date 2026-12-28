@@ -350,3 +350,32 @@ interval is URL-level, which is why the per-host block matters: three hosts carr
 the tier A set, so a URL-level interval describes a draw from that mix and not 300 independent
 pages.
 
+## Re-reading the page before a re-tag
+
+`refetch` is the content sibling of `reverify`. Liveness says a host answered; it does not say the
+row was judged from the page. `refetch` downloads the page, turns it into text - scripts, styles and
+SVG dropped, block boundaries kept, entities decoded, capped at `--max-chars` (default 6000) - and
+asks the configured model to tag that text instead of the stored title and description. It is built
+for a sweep that lasts hours: every finished row is appended to a JSONL checkpoint and `fsync`ed
+before the next URL starts, so a kill is a pause and a restart with the same `--checkpoint` skips
+every row it already holds. A torn last line is ignored on read and terminated before the next
+record, so a half-written row is not merged into the one after it.
+
+```bash
+# The same seeded sample `reverify` measured, now read as pages.
+skyhook refetch --tier-a --sample 300 --seed 231 --provider ollama --model qwen2.5-7b-instruct-1m ^
+  --out refetch-300-seed231.json
+```
+
+The command opens `pipeline.offlineDb` **read-only**, reads `local_url_tags` only to compare a
+proposal with what the row already carries, and opens no storage client. It writes exactly two
+files: the checkpoint (default `<dataDir>/refetch/checkpoint-<mode>-seed<N>.jsonl`) and the report
+named by `--out`. A proposal is never applied - `tag` remains the verb that writes tags.
+
+A page that answers 2xx with text is `fetched`; a 2xx with no text is `empty`; a non-2xx answer is
+`refused`; a transport failure after its retry is `failed`. Only a fetched page is sent to the
+model. The summary counts proposals, how many disagree with the stored tags (`changed`) and how many
+match (`unchanged`), the average fetch and tag cost per row, and the wall-clock projection for the
+whole candidate set. The report carries every row's status, byte count, character count, both
+timings, the proposal and the tags it was compared with.
+

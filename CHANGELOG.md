@@ -10,8 +10,35 @@ once the desktop track ships — an unsigned Windows installer (see `CODE_SIGNIN
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-27
+
 ### Added
 
+- `skyhook cull plan|apply|restore|purge` retires rows the quality pass already judged: tier A
+  only (`quality_score` at or below 2, or `is_spam`, `is_parked`, `is_broken`), nothing a person
+  touched, nothing it was never able to assess. `plan` reads and writes only the offline DB and
+  writes a hashed plan file; `apply` is soft (`inactive = 1`, `inactive_since`) and journals every
+  prior value before the update; `restore` replays the newest journal; `purge` is the only hard
+  delete and needs the exact count from its dry run after a 30-day soak. A plan over 12 percent of
+  the table is refused without `--allow-large`, and the rules are `config/cull-rules.json`.
+- `skyhook reverify` measures whether a URL set is actually alive before a cull: `HEAD` first, then
+  a `GET` with `Range: bytes=0-1023` when HEAD answers 403, 405, 406, 407, 429, 451 or 503. It
+  paces per hostname (`--per-host`, `--gap`) so one site is not asked to carry a burst, retries a
+  transport failure once (`--retry`), and reports a per-host split beside the per-row verdicts.
+  Read-only: it writes only `--out`.
+- `skyhook search <query>` answers a query over the offline DB with FTS5 BM25 over url, title and
+  description (`--limit`, `--rebuild`, `--json`). Lexical search ships first; no vector dependency
+  or embedding column is added without local numbers to justify it.
+- Duplicate detection is tiered and advisory: `url_key` (RFC 3986 syntax normalization plus sorted
+  query arguments) and `content_hash` skip the later row, and a 64-bit SimHash within Hamming
+  distance 3 keeps the row with `duplicate_of` for curation. The fetch URL is never rewritten, and
+  the `url_dedupe` sidecar is local, not a column on the user's table.
+- The fetcher applies a fetch and storage policy: a robots.txt that answers 5xx or fails at the
+  transport blocks the fetch while a 4xx allows it, a `tos_restricted` host is enriched only with
+  `allowTosRestricted`, and excerpts are capped. `docs/policy.md` states the rules and the store
+  limits.
+- `THIRD_PARTY_NOTICES.md` is generated from `package-lock.json` by `scripts/notices.mjs`, and a
+  test fails when it drifts from the lock.
 - The mark is a crane hook. `skyhook-logo.svg` is redrawn as a cable in the accent token feeding a
   12.5/96 ice bowl with an open throat — twice the previous monoline's weight, so it survives the
   16 px title bar and the 24 px taskbar button where a 7/96 stroke was a hairline. The master itself
@@ -29,6 +56,8 @@ once the desktop track ships — an unsigned Windows installer (see `CODE_SIGNIN
 
 ### Changed
 
+- `pull --index-only` rebuilds just the dedup index and `pull --skip-index` leaves it alone, so a
+  pull that only drains new rows no longer rescans the whole known-URL set.
 - *Check for updates now* asks before it installs. The release it finds is offered in the notice
   window with *Update now* and *Later*, and `update.status.json` records `available` until the click;
   the launch check still takes what it finds, because the toggle is the consent there. A copy

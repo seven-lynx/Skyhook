@@ -69,7 +69,7 @@ node bin/skyhook.js init --provider sqlite
 
 > **Not on npm.** Skyhook is distributed as a GitHub dependency — the `skyhook`
 > name on npm belongs to an unrelated project. Install via clone, or add
-> `github:seven-lynx/skyhook#v0.6.1` as a dependency. **On npm 12** add
+> `github:seven-lynx/skyhook#v0.7.0` as a dependency. **On npm 12** add
 > `--allow-git=all` to that install and then run
 > `npm install-scripts approve better-sqlite3`, because npm 12 blocks git fetches
 > and unapproved native builds by default; npm 11 and earlier need neither.
@@ -213,6 +213,16 @@ test/                   # smoke tests (node --test)
 
 The count is rendered from `docs/platforms.json` and folded from the plan's segment pages; CI refuses a stale image.
 
+
+**v0.7.0** — the curation pass: `skyhook cull` retires the rows the quality pass already judged, from
+a read-only hashed plan through a journaled soft apply to a typed-count purge after a soak;
+`skyhook reverify` measures liveness first — HEAD, then a ranged GET, paced per host and retried
+once — so a cull has evidence and not just a score. `skyhook search` answers a query over the
+offline DB with FTS5 BM25, `skyhook promote` re-decides `approved` for rows an upload held back,
+and dedupe is tiered (URL key, content hash, SimHash candidate) with a sidecar that flags but never
+merges. `SKYHOOK_CONFIG` names a second profile's config file, *Check for updates now* asks before
+it installs, Windows releases are unsigned (SignPath declined on 2026-12-22), and the mark is a
+crane hook across the icons, the tab and the taskbar.
 
 **v0.6.1** — two fixes on top of 0.6.0. `upload --dry-run` now writes nothing: it gated only the
 staged-URL insert, so a "dry" run pushed the whole local tag, attribute and quality backlog into

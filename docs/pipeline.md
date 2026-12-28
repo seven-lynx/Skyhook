@@ -370,7 +370,8 @@ skyhook refetch --tier-a --sample 300 --seed 231 --provider ollama --model qwen2
 The command opens `pipeline.offlineDb` **read-only**, reads `local_url_tags` only to compare a
 proposal with what the row already carries, and opens no storage client. It writes exactly two
 files: the checkpoint (default `<dataDir>/refetch/checkpoint-<mode>-seed<N>.jsonl`) and the report
-named by `--out`. A proposal is never applied - `tag` remains the verb that writes tags.
+named by `--out`. A proposal is never applied - `tag` remains the verb that writes tags. When the
+config has no `ollama` entry, `--provider ollama` means the local daemon at `127.0.0.1:11434`.
 
 A page that answers 2xx with text is `fetched`; a 2xx with no text is `empty`; a non-2xx answer is
 `refused`; a transport failure after its retry is `failed`. Only a fetched page is sent to the

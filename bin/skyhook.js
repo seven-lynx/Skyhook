@@ -1343,6 +1343,7 @@ async function cmdRefetch(a) {
   const c = getConfig();
   const { DEFAULT_REFETCH, openCheckpoint, runRefetch, shouldTag, summarizeRefetch, writeRefetchReport } = await import("../src/core/refetch.js");
   const { BROWSER_UA, DEFAULT_PACE, DEFAULT_RETRY, FLAG_CHOICES, clampInt, rowsFromFile, rowsHash, sampleRows, selectRows } = await import("../src/core/reverify.js");
+  const { createFetchGate } = await import("../src/core/policy.js");
   const { normalizeRules } = await import("../src/core/cull.js");
 
   const source = val(a, "--source", null);
@@ -1470,8 +1471,20 @@ async function cmdRefetch(a) {
 
   const startedAt = new Date().toISOString();
   const started = Date.now();
+  // The fetch policy runs before every page: a restricted host or a robots-disallowed path is a
+  // recorded skip, not a request. The gate reads robots.txt through the same per-host pacer the
+  // page uses (runRefetch runs the gate inside the lane), and it is read for the user agent this
+  // run sends with, so the rules match the client the host would see.
+  const policy = c.fetchPolicy ?? {};
+  const gate = createFetchGate({
+    cfg: c,
+    fetcher: (...args) => globalThis.fetch(...args),
+    userAgent: BROWSER_UA,
+    maxBytes: policy.robotsMaxBytes ?? 512000,
+    timeoutMs,
+  });
   const results = await runRefetch(selected, {
-    concurrency, perHost, gapMs, retry, timeoutMs, maxBytes, maxChars, userAgent: BROWSER_UA, tagger, shouldTag, checkpoint,
+    concurrency, perHost, gapMs, retry, timeoutMs, maxBytes, maxChars, userAgent: BROWSER_UA, tagger, shouldTag, checkpoint, gate,
     onEach: (row, done, total) => { if (done % 25 === 0 || done === total) process.stderr.write(`  refetched ${done}/${total}\n`); },
   });
   checkpoint.close();
@@ -1493,6 +1506,13 @@ async function cmdRefetch(a) {
     finishedAt,
     selection: { mode, source: source ?? null, flag: flag ?? null, file: from ? resolve(from) : null, candidates: total, sample: sample == null || sample >= total ? null : sample, seed, selected: selected.length, rowsHash: rowsHash(selected) },
     fetch: { userAgent: BROWSER_UA, timeoutMs, maxBytes, maxChars, concurrency, perHost, gapMs, retry },
+    policy: {
+      respectRobots: policy.respectRobots !== false,
+      allowTosRestricted: policy.allowTosRestricted === true,
+      restrictedHosts: policy.tosRestrictedHosts ?? [],
+      robotsUserAgent: BROWSER_UA,
+      robotsMaxBytes: policy.robotsMaxBytes ?? 512000,
+    },
     tagger: { provider: provider?.id ?? null, baseUrl: provider?.baseUrl ?? null, model: model ?? null, remote: resolved.remote, remoteCalls, promptFile: resolve(promptFile), checkpoint: resolve(checkpointFile) },
     projection: { perRowMs, basis: projectionBasis, rows: projectedRows, concurrency, hours: projectedMs == null ? null : projectedMs / 3600000 },
     ...summary,
@@ -1515,6 +1535,9 @@ async function cmdRefetch(a) {
     console.log(`  selection      ${selectionLabel}, ${sampledLabel}`);
     console.log(`  fetch          full GET, ${concurrency} at a time, ${perHost} per host${gapMs ? ` with a ${gapMs}ms gap` : " with no gap"}, ${retry === 1 ? "1 retry" : `${retry} retries`}, timeout ${timeoutMs}ms, cap ${maxChars} chars`);
     console.log(`  pages          fetched ${t.fetched} | empty ${t.empty} | refused ${t.refused} | failed ${t.failed} (of ${t.total})`);
+    console.log(`  policy         skipped by policy: ${t.policySkipped} (tos_restricted ${t.policyTosRestricted}, robots ${t.policyRobots})`);
+    const reasons = Object.entries(summary.policyReasons).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+    if (reasons.length) console.log(`  policy detail  ${reasons.map(([reason, n]) => `${reason} ${n}`).join(" | ")}${summary.policyReasons.robots_unreachable ? " (robots_unreachable is disallow for this run)" : ""}`);
     console.log(`  proposals      tagged ${t.tagged} | changed ${t.changed} of ${t.compared} compared | unchanged ${t.unchanged} | no prior tags ${t.noPriorTags} | tag failed ${t.tagFailed} | skipped by rule ${t.tagSkipped}${t.resumed ? ` | resumed ${t.resumed}` : ""}`);
     console.log(`  shares         changed ${pct(t.changed, t.compared)} of rows that had stored tags; ${pct(t.noPriorTags, t.tagged)} of proposals tagged a row that had none`);
     console.log(`  cost           avg row ${summary.timing.avgRowMs.toFixed(0)}ms (fetch ${summary.timing.avgFetchMs.toFixed(0)}ms, tag ${summary.timing.avgTagMs.toFixed(0)}ms); projected ${(perRowMs / 1000).toFixed(2)}s/row (${projectionBasis}); ${projectedRows.toLocaleString()} rows -> ${projectedMs == null ? "n/a" : `${(projectedMs / 3600000).toFixed(1)}h`}`);

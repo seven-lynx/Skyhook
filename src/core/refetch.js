@@ -219,8 +219,11 @@ export function openCheckpoint(file) {
 
 /**
  * Fetch and tag every selected row, preserving selection order. A row already in the checkpoint is
- * reused, not fetched again. `tagger` receives `{ id, url, title, description, content }` and
- * returns `{ category, subcategory, tags }`; a throw is recorded per row and never ends the run.
+ * reused, not fetched again. `gate` is the fetch policy (`createFetchGate`): it runs inside the
+ * same per-host lane as the page request, and a refusal is recorded as a policy skip instead of a
+ * fetch, so a restricted row or a robots-disallowed path costs no request and a resume does not ask
+ * again. `tagger` receives `{ id, url, title, description, content }` and returns
+ * `{ category, subcategory, tags }`; a throw is recorded per row and never ends the run.
  */
 export async function runRefetch(rows, opts = {}) {
   const concurrency = Math.max(1, Math.min(opts.concurrency ?? 4, rows.length || 1));
@@ -245,7 +248,39 @@ export async function runRefetch(rows, opts = {}) {
         continue;
       }
       const started = Date.now();
-      const page = await pacer.run(hostOf(row.url), () => fetchPage(row.url, opts));
+      const host = hostOf(row.url);
+      if (opts.gate) {
+        // The robots.txt read is a request to the same host, so it takes the same lane and gap.
+        const verdict = await pacer.run(host, () => opts.gate(row.url));
+        if (!verdict?.allowed) {
+          const skipped = verdict?.reason ?? "policy";
+          const record = {
+            id: row.id ?? null,
+            at: new Date().toISOString(),
+            url: row.url,
+            finalUrl: null,
+            title: row.title ?? null,
+            status: null,
+            error: null,
+            attempts: 0,
+            bytes: 0,
+            chars: 0,
+            fetchMs: 0,
+            tagMs: 0,
+            proposal: null,
+            tagError: null,
+            totalMs: Date.now() - started,
+            tagSkipped: false,
+            skipped,
+            policyStatus: verdict?.status ?? null,
+          };
+          results[index] = { ...row, ...record };
+          checkpoint?.append(record);
+          opts.onEach?.(results[index], index + 1, rows.length);
+          continue;
+        }
+      }
+      const page = await pacer.run(host, () => fetchPage(row.url, opts));
       let proposal = null;
       let tagError = null;
       let tagMs = 0;
@@ -316,7 +351,8 @@ export function shouldTag(row, page) {
  * model made, and how many of those disagree with the tags the row already carries.
  */
 export function summarizeRefetch(results) {
-  const totals = { total: 0, fetched: 0, empty: 0, refused: 0, failed: 0, tagged: 0, compared: 0, changed: 0, unchanged: 0, noPriorTags: 0, tagFailed: 0, tagSkipped: 0, resumed: 0 };
+  const totals = { total: 0, fetched: 0, empty: 0, refused: 0, failed: 0, tagged: 0, compared: 0, changed: 0, unchanged: 0, noPriorTags: 0, tagFailed: 0, tagSkipped: 0, resumed: 0, policySkipped: 0, policyTosRestricted: 0, policyRobots: 0 };
+  const policyReasons = {};
   const fetchMs = { total: 0, rows: 0 };
   const tagMs = { total: 0, rows: 0 };
   const rowMs = { total: 0, rows: 0 };
@@ -334,6 +370,15 @@ export function summarizeRefetch(results) {
     if ((row.totalMs ?? 0) > 0) {
       rowMs.total += row.totalMs;
       rowMs.rows++;
+    }
+    if (row.skipped) {
+      // A policy skip is not a fetch outcome: it belongs in its own count, and it stays a skip in
+      // the totals whether this process asked or a checkpoint from an earlier run answered.
+      totals.policySkipped++;
+      policyReasons[row.skipped] = (policyReasons[row.skipped] ?? 0) + 1;
+      if (row.skipped === "tos_restricted") totals.policyTosRestricted++;
+      else if (String(row.skipped).startsWith("robots_")) totals.policyRobots++;
+      continue; // no status, proposal or tag outcome belongs to a page that was never requested
     }
     if (row.status != null && row.status >= 200 && row.status < 300 && row.chars > 0) bucket.fetched++;
     if (row.status != null && row.status >= 200 && row.status < 300) {
@@ -381,6 +426,7 @@ export function summarizeRefetch(results) {
   const avg = (sum, n) => (n ? sum / n : 0);
   return {
     totals,
+    policyReasons,
     timing: {
       fetchMs: fetchMs.total,
       fetchRows: fetchMs.rows,

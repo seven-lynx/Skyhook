@@ -18,10 +18,12 @@ its rules are matched by longest path (Allow wins a tie):
 | `4xx` | may proceed; there is no robots policy to apply |
 | `5xx` or a network error | complete disallow; the fetch is blocked |
 
-An `Allow` is not permission to cache, mine, or republish. Skyhook never logs in,
-never uses the user's accounts or cookies, and never bypasses a paywall or an
-anti-bot challenge. Discovery and enrichment identify the crawler with
-`userAgent` and rate-limit their requests.
+An `Allow` is not permission to cache, mine, or republish. `refetch` runs this
+gate before every page it downloads, and records a restricted host or a
+disallowed path in its checkpoint as a skip with its reason, so a resumed run
+does not ask again. Skyhook never logs in, never uses the user's accounts or
+cookies, and never bypasses a paywall or an anti-bot challenge. Discovery and
+enrichment identify the crawler with `userAgent` and rate-limit their requests.
 
 ## Restricted hosts
 

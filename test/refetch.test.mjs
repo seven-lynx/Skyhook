@@ -171,6 +171,73 @@ test("refetch: a refused page is counted, not tagged", async () => {
   assert.equal(summary.totals.tagged, 0);
 });
 
+test("refetch: a tos_restricted row is skipped before its page is fetched, and the skip is counted", async () => {
+  const fetched = [];
+  const results = await runRefetch([{ id: 5, url: "https://linkedin.com/in/someone", existingTags: [] }], {
+    concurrency: 1, perHost: 1, gapMs: 0,
+    gate: async () => ({ allowed: false, tos_restricted: true, reason: "tos_restricted" }),
+    fetchImpl: async (url) => { fetched.push(url); return page("<p>should not load</p>"); },
+    tagger: async () => { throw new Error("should not tag"); },
+  });
+  assert.deepEqual(fetched, [], "the page was never requested");
+  assert.equal(results[0].skipped, "tos_restricted");
+  assert.equal(results[0].status, null);
+  const summary = summarizeRefetch(results);
+  assert.equal(summary.totals.policySkipped, 1);
+  assert.equal(summary.totals.policyTosRestricted, 1);
+  assert.equal(summary.totals.policyRobots, 0);
+  assert.equal(summary.totals.failed, 0, "a policy skip is not a failed fetch");
+});
+
+test("refetch: a robots-disallowed path is skipped and counted apart from tos_restricted", async () => {
+  const fetched = [];
+  const results = await runRefetch([{ id: 6, url: "https://site.test/private/x", existingTags: [] }], {
+    concurrency: 1, perHost: 1, gapMs: 0,
+    gate: async () => ({ allowed: false, tos_restricted: false, reason: "robots_disallow" }),
+    fetchImpl: async (url) => { fetched.push(url); return page("<p>no</p>"); },
+    tagger: async () => ({ tags: ["x"] }),
+  });
+  assert.deepEqual(fetched, []);
+  assert.equal(results[0].skipped, "robots_disallow");
+  const summary = summarizeRefetch(results);
+  assert.equal(summary.totals.policySkipped, 1);
+  assert.equal(summary.totals.policyTosRestricted, 0);
+  assert.equal(summary.totals.policyRobots, 1);
+  assert.equal(summary.policyReasons.robots_disallow, 1);
+});
+
+test("refetch: a robots.txt that answers 5xx is a policy skip, said as unreachable", async () => {
+  const results = await runRefetch([{ id: 7, url: "https://down.test/a", existingTags: [] }], {
+    concurrency: 1, perHost: 1, gapMs: 0,
+    gate: async () => ({ allowed: false, tos_restricted: false, reason: "robots_unreachable", status: 503 }),
+    fetchImpl: async () => { throw new Error("the page must not be requested"); },
+    tagger: async () => ({ tags: [] }),
+  });
+  assert.equal(results[0].skipped, "robots_unreachable");
+  const summary = summarizeRefetch(results);
+  assert.equal(summary.totals.policyRobots, 1);
+  assert.equal(summary.policyReasons.robots_unreachable, 1);
+});
+
+test("refetch: a checkpointed policy skip is resumed, not asked again", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "skyhook-refetch-"));
+  const file = join(dir, "checkpoint.jsonl");
+  writeFileSync(file, `${JSON.stringify({ id: 8, url: "https://linkedin.com/in/someone", skipped: "tos_restricted", status: null, chars: 0 })}\n`);
+  const checkpoint = openCheckpoint(file);
+  let asked = 0;
+  const results = await runRefetch([{ id: 8, url: "https://linkedin.com/in/someone", existingTags: [] }], {
+    checkpoint, concurrency: 1, perHost: 1, gapMs: 0,
+    gate: async () => { asked++; return { allowed: false, reason: "tos_restricted" }; },
+    fetchImpl: async () => { throw new Error("not fetched"); },
+    tagger: async () => ({ tags: [] }),
+  });
+  assert.equal(asked, 0, "the gate is not consulted for a row the checkpoint holds");
+  assert.ok(results[0].resumed);
+  assert.equal(results[0].skipped, "tos_restricted");
+  assert.equal(summarizeRefetch(results).totals.policySkipped, 1);
+  checkpoint.close();
+});
+
 test("refetch: DEFAULT_REFETCH caps a page so a long run cannot hold a huge body", () => {
   assert.ok(DEFAULT_REFETCH.maxBytes > 0 && DEFAULT_REFETCH.maxBytes <= 4 * 1024 * 1024);
   assert.ok(DEFAULT_REFETCH.maxChars > 0 && DEFAULT_REFETCH.maxChars < DEFAULT_REFETCH.maxBytes);

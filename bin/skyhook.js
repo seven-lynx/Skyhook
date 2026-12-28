@@ -99,7 +99,7 @@ function helpFor(cmd) {
     push:       "push [--dry-run] [--source X] [--limit N]",
   promote:    "promote [--dry-run] [--max N]  (re-decide `approved` for held rows; that column only)",
   cull:       "cull plan [--rules FILE] [--out FILE]  |  cull apply [--plan FILE] [--allow-large]  |  cull restore [--journal FILE]  |  cull purge [--soak-days N] [--confirm N]",
-  reverify:   "reverify [--tier-a] [--flag broken|parked|spam|score] [--source S] [--from FILE] [--sample N] [--seed N] [--all] [--concurrency N] [--timeout MS] [--user-agent UA] [--out FILE] [--json]",
+  reverify:   "reverify [--tier-a] [--flag broken|parked|spam|score] [--source S] [--from FILE] [--sample N] [--seed N] [--all] [--concurrency N] [--per-host N] [--gap MS] [--retry N] [--timeout MS] [--user-agent UA] [--out FILE] [--json]",
     tag:        "tag [--task KEY] [--model NAME] [--provider NAME] [--mode tag|retag-add|retag-replace] [--retry-failed] [--requeue-untagged] [--reask-no-tags] [--batch-size N] [--max N] [--min-tags N] [--tier N] [--model-source X] [--eject]",
     settings:   "settings                       (view)  |  settings allow-remote on|off",
     storage:    "storage                        (view)  |  storage test [--table T]",
@@ -1141,8 +1141,8 @@ async function cmdCull(a) {
 async function cmdReverify(a) {
   const c = getConfig();
   const {
-    BROWSER_UA, DEFAULT_PACE, FLAG_CHOICES, clampInt, rowsFromFile, rowsHash, sampleRows, selectRows,
-    summarize, runProbes, wilson,
+    BROWSER_UA, DEFAULT_PACE, DEFAULT_RETRY, FLAG_CHOICES, clampInt, rowsFromFile, rowsHash, sampleRows,
+    selectRows, summarize, runProbes, wilson,
   } = await import("../src/core/reverify.js");
   const { normalizeRules } = await import("../src/core/cull.js");
 
@@ -1185,8 +1185,18 @@ async function cmdReverify(a) {
   const concurrency = clampInt(val(a, "--concurrency", "4"), 4, "--concurrency", 1, 16);
   const userAgent = val(a, "--user-agent", BROWSER_UA);
   const out = val(a, "--out", null);
-  const perHost = DEFAULT_PACE.perHost;
-  const gapMs = DEFAULT_PACE.gapMs;
+  let perHost = DEFAULT_PACE.perHost;
+  let gapMs = DEFAULT_PACE.gapMs;
+  let retry = DEFAULT_RETRY;
+  try {
+    perHost = clampInt(val(a, "--per-host", null), DEFAULT_PACE.perHost, "--per-host", 1, 16);
+    gapMs = clampInt(val(a, "--gap", null), DEFAULT_PACE.gapMs, "--gap", 0, 10000);
+    retry = clampInt(val(a, "--retry", null), DEFAULT_RETRY, "--retry", 0, 3);
+  } catch (err) {
+    console.error(`reverify: ${err.message}`);
+    process.exitCode = 2;
+    return;
+  }
 
   let candidates;
   let db = null;
@@ -1232,6 +1242,7 @@ async function cmdReverify(a) {
     concurrency,
     perHost,
     gapMs,
+    retry,
     timeoutMs,
     userAgent,
     onEach: (row, done, total) => {
@@ -1257,7 +1268,7 @@ async function cmdReverify(a) {
       selected: selected.length,
       rowsHash: rowsHash(selected),
     },
-    probe: { userAgent, timeoutMs, concurrency, perHost, gapMs, maxBytes: 1024, method: "HEAD then ranged GET" },
+    probe: { userAgent, timeoutMs, concurrency, perHost, gapMs, retry, maxBytes: 1024, method: "HEAD then ranged GET" },
     ...summary,
     rows: results.map((row) => ({
       id: row.id,
@@ -1296,7 +1307,7 @@ async function cmdReverify(a) {
     const ci = wilson(t.alive, t.total);
     console.log("\nReverify (read-only)");
     console.log(`  selection      ${selectionLabel}, ${sampledLabel}`);
-    console.log(`  probe          HEAD then GET range 0-1023, ${concurrency} at a time, ${perHost} per host${gapMs ? ` with a ${gapMs}ms gap` : " with no gap"}, timeout ${timeoutMs}ms`);
+    console.log(`  probe          HEAD then GET range 0-1023, ${concurrency} at a time, ${perHost} per host${gapMs ? ` with a ${gapMs}ms gap` : " with no gap"}, ${retry === 1 ? "1 retry" : `${retry} retries`}, timeout ${timeoutMs}ms`);
     console.log(`  verdicts       alive ${t.alive.toLocaleString()} | blocked ${t.blocked.toLocaleString()} | dead ${t.dead.toLocaleString()} | unknown ${t.unknown.toLocaleString()} (of ${t.total.toLocaleString()})`);
     console.log(`  shares         alive ${pct(t.alive, t.total)} of all, ${pct(t.alive, decidable)} of decidable; alive 95% CI ${(100 * ci.low).toFixed(1)}-${(100 * ci.high).toFixed(1)}%`);
     const flagLine = Object.entries(summary.byFlag)

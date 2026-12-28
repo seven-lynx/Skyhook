@@ -364,6 +364,17 @@ test("runProbes: eight URLs on one loopback spelling pace, and the other spellin
   }
 });
 
+function runReverifyCli(args) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [join(root, "bin", "skyhook.js"), "reverify", ...args], { cwd: root });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("close", (status) => resolve({ status, stdout, stderr }));
+  });
+}
+
 test("reverify CLI: --from probes a list and the report names the pace it ran at", async () => {
   const dir = join(tmp, "cli");
   mkdirSync(dir, { recursive: true });
@@ -372,24 +383,48 @@ test("reverify CLI: --from probes a list and the report names the pace it ran at
   const out = join(dir, "report.json");
   // Spawned, not spawnSync: this process owns the server the child probes, so blocking here would
   // deadlock it until every probe timed out.
-  const run = await new Promise((resolve) => {
-    const child = spawn(process.execPath, [join(root, "bin", "skyhook.js"), "reverify", "--from", list, "--out", out], { cwd: root });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (chunk) => { stdout += chunk; });
-    child.stderr.on("data", (chunk) => { stderr += chunk; });
-    child.on("close", (status) => resolve({ status, stdout, stderr }));
-  });
+  const run = await runReverifyCli(["--from", list, "--out", out]);
   assert.equal(run.status, 0, run.stderr);
   const report = JSON.parse(readFileSync(out, "utf8"));
   assert.equal(report.probe.perHost, DEFAULT_PACE.perHost);
   assert.equal(report.probe.gapMs, DEFAULT_PACE.gapMs);
+  assert.equal(report.probe.retry, 1);
   assert.equal(report.selection.selected, 2);
   assert.equal(report.totals.alive, 1);
   assert.equal(report.totals.dead, 1);
   assert.deepEqual(report.byHost, [{ host: "127.0.0.1", total: 2, alive: 1, blocked: 0, dead: 1, unknown: 0 }]);
   assert.match(run.stdout, new RegExp(`${DEFAULT_PACE.perHost} per host`));
   assert.match(run.stdout, /per host\s+127\.0\.0\.1 2: alive 1 \| blocked 0 \| dead 1 \| unknown 0/);
+});
+
+test("reverify CLI: --per-host, --gap and --retry reach the probe and the report", async () => {
+  const dir = join(tmp, "cli-flags");
+  mkdirSync(dir, { recursive: true });
+  const list = join(dir, "list.txt");
+  writeFileSync(list, `${base}/ok\n`);
+  const out = join(dir, "report.json");
+  const run = await runReverifyCli(["--from", list, "--out", out, "--per-host", "2", "--gap", "5", "--retry", "0"]);
+  assert.equal(run.status, 0, run.stderr);
+  const report = JSON.parse(readFileSync(out, "utf8"));
+  assert.equal(report.probe.perHost, 2);
+  assert.equal(report.probe.gapMs, 5);
+  assert.equal(report.probe.retry, 0);
+  assert.match(run.stdout, /2 per host with a 5ms gap, 0 retries/);
+});
+
+test("reverify CLI: a pace or retry out of range exits 2 and names the bound", async () => {
+  const list = join(tmp, "one.txt");
+  mkdirSync(tmp, { recursive: true });
+  writeFileSync(list, `${base}/ok\n`);
+  const gap = await runReverifyCli(["--from", list, "--gap", "99999"]);
+  assert.equal(gap.status, 2);
+  assert.match(gap.stderr, /--gap must be a whole number 0\.\.10000 \(got "99999"\)/);
+  const perHost = await runReverifyCli(["--from", list, "--per-host", "17"]);
+  assert.equal(perHost.status, 2);
+  assert.match(perHost.stderr, /--per-host must be a whole number 1\.\.16/);
+  const retry = await runReverifyCli(["--from", list, "--retry", "4"]);
+  assert.equal(retry.status, 2);
+  assert.match(retry.stderr, /--retry must be a whole number 0\.\.3/);
 });
 
 function transportError(code) {

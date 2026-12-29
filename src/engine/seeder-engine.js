@@ -20,6 +20,7 @@ import { logCrash } from "../adapters/log/run-log.js";
 import { getConfig, nodeId } from "../config.js";
 import { ensureFlareSolverr, stopFlareSolverr } from "../core/cloudflare.js";
 import { createFetchGate } from "../core/policy.js";
+import { TABLE_SCRIPT, tableSeeders } from "./seeder-sources.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 /**
@@ -125,18 +126,24 @@ function parseHeader(text) {
   return { displayName, category, subcategory, access, description };
 }
 
-/** Discover every `seed-*.js|mjs|cjs` file in the configured seeders dir. */
+/**
+ * Discover every seeder: the `seed-*.js|mjs|cjs` files in the seeders dir, plus one entry per row
+ * of the shipped table (`config/seeder-sources.json`), which all run through `seed-table.js`.
+ * The runner itself is not a source. A row whose slug a script already claims keeps the script -
+ * a hand-written seeder is the more specific statement of what that source is.
+ */
 export function discoverSeeders() {
   const dir = paths().scriptsDir;
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((f) => /^seed-.+\.(js|mjs|cjs)$/.test(f))
-    .sort()
+  const scripted = !existsSync(dir) ? [] : readdirSync(dir)
+    .filter((f) => /^seed-.+\.(js|mjs|cjs)$/.test(f) && f !== TABLE_SCRIPT)
     .map((script) => {
       const source = script.replace(/^seed-/, "").replace(/\.(js|mjs|cjs)$/, "");
       const header = readFileSync(join(dir, script), "utf8").slice(0, 2000);
       return { script, source, ...parseHeader(header) };
     });
+  const claimed = new Set(scripted.map((s) => s.source));
+  const fromTable = tableSeeders().filter((row) => !claimed.has(row.source));
+  return [...scripted, ...fromTable].sort((a, b) => a.source.localeCompare(b.source));
 }
 
 export function loadManifest() {
@@ -529,6 +536,8 @@ export function runOne(seeder, opts = {}) {
     }
 
     const cmdArgs = [scriptPath, "--stage-only"];
+    // A table row is one file running many sources: the child has to be told which one.
+    if (seeder.table) cmdArgs.push("--source", seeder.source);
     if (seeder.maxAgeDays != null) cmdArgs.push("--max-age-days", String(seeder.maxAgeDays));
     if (opts.aggressive) cmdArgs.push("--aggressive");
     if (opts.forceHeadless) cmdArgs.push("--with-headless");

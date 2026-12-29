@@ -35,6 +35,45 @@ The JSDoc header is what the engine reads for the GUI/TUI/CLI listing:
 - `Access: …` — how the seeder finds URLs.
 - `Description: …` — one-line summary (shown in the GUI).
 
+## One table, many sources
+
+`config/seeder-sources.json` ships 260 definitions and one file, `seeders/seed-table.js`, runs any
+of them: a source is a row, not a file. Add a row for a site worth a seeder and leave the table
+alone otherwise.
+
+| Field | Required | Meaning |
+|---|---|---|
+| `source` | yes | Slug. State, logs, the schedule and the GUI all key on it. |
+| `displayName` | yes | Human name for the GUI, the TUI and the run log. |
+| `siteDomain` | yes | Host only - no scheme, no path. |
+| `feed` | no | Absolute RSS/Atom URL. Without it the sitemap tier leads and Wayback follows. |
+| `articlePath` | yes | Regular expression matched against a URL path, compiled case-insensitively. |
+| `category` / `subcategory` | yes | Ids from `config/categories.json`; the subcategory has to belong to the category. |
+| `score` | yes | The `seeder_score` hint, 0.0-1.0. |
+| `maxArticles` | no | A cap for a source that should not keep the default 2000. |
+| `siteSuffix` | no | Title-suffix pattern to strip; derived from the domain when absent. |
+
+```json
+{
+  "source": "scotusblog",
+  "displayName": "SCOTUSblog",
+  "siteDomain": "www.scotusblog.com",
+  "feed": "https://www.scotusblog.com/feed/",
+  "articlePath": "\\d{4}",
+  "category": "HISTORY_IDEAS",
+  "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+  "score": 0.9
+}
+```
+
+Every row is discovered, scheduled, logged and measured on its own: `skyhook list` shows the rows
+beside your `seed-*.js` files, `skyhook run <slug>` runs one, and the engine passes the slug to
+`seeders/seed-table.js` as `--source <slug>`. By hand it is
+`node seeders/seed-table.js --source <slug> --stage-only`. The table is read on every command, so
+an edit needs no rebuild, and the runner itself is never listed as a source. A row whose slug a
+`seed-*.js` already claims keeps the file, which is the more specific statement of that source. A
+row with a mistake stops the command and names its index and field instead of vanishing.
+
 ## Config fields (`seedRssWithFallbacks`)
 
 | Field | Required | Meaning |

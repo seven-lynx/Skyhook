@@ -169,7 +169,8 @@ Run `node bin/skyhook.js help <command>` for a command's flags.
 - [Documentation index](docs/README.md) — every doc, with the status that says who it binds
 - [User guide](docs/user-guide.md) — the whole tool: commands, configuration, workflows, troubleshooting
 - [Quickstart](docs/quickstart.md) — install, connect a database, schedule
-- [Authoring seeders](docs/authoring-seeders.md) — write your own `seed-*.js`
+- [Authoring seeders](docs/authoring-seeders.md) - write your own `seed-*.js`, or one row of the
+  shipped table
 - [Storage](docs/storage.md) — storage adapters + `schema.json` mapping
 - [Tagging](docs/tagging.md) — LLM tagging + fill-the-gap tasks
 - [Offline pipeline](docs/pipeline.md) — `pull` / `tag` / `upload`
@@ -202,8 +203,8 @@ src/
 │  ├─ tagging/          # model detection, tag(), offline worker, tasks
 │  └─ log/              # JSONL run log
 └─ config.js            # config loader (+ node / remote / settings)
-config/                 # categories.json, schema.json, tags.json, prompts/
-seeders/                # seed-example.js, seed-hackernews.js, seed-lobsters.js
+config/                 # categories.json, seeder-sources.json, schema.json, tags.json, prompts/
+seeders/                # seed-example.js, seed-table.js, seed-hackernews.js, seed-lobsters.js
 systemd/                # skyhook-seed.service / .timer templates
 test/                   # smoke tests (node --test)
 ```

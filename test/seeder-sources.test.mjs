@@ -132,6 +132,7 @@ test("a missing table is empty, and rows, slugs and discovery entries follow it"
   const entries = tableSeeders({ file: tableFile });
   assert.equal(entries.length, 260);
   assert.ok(entries.every((e) => e.table === true && e.script === TABLE_SCRIPT));
-  assert.ok(entries.some((e) => e.access === "Sitemap > Wayback"));
-  assert.ok(entries.some((e) => e.access === "RSS feed > Sitemap > Wayback"));
+  assert.ok(entries.some((e) => e.access === "Sitemap \u2192 Wayback"));
+  assert.ok(entries.some((e) => e.access === "RSS feed \u2192 Sitemap \u2192 Wayback"));
 });
+

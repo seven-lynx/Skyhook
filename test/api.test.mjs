@@ -22,6 +22,9 @@ import { runEstimate } from "../src/engine/seeder-engine.js";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = join(root, `.tmp-api-${process.pid}`);
 const seedersDir = join(tmp, "seeders");
+// This fixture is a two-file project: the shipped table must not join it, or the routes answer
+// for 260 sources that have nothing to do with the case.
+const noTable = join(tmp, "no-seeder-sources.json");
 const stateDir = join(tmp, "state");
 
 mkdirSync(seedersDir, { recursive: true });
@@ -42,6 +45,8 @@ const configFile = join(tmp, "skyhook.config.json");
 writeFileSync(configFile, JSON.stringify({
   dataDir: stateDir,
   seedersDir,
+
+  seederSourcesFile: noTable,
   manifestFile: join(stateDir, "seeders-manifest.json"),
   descriptionsFile: join(stateDir, "seeders-descriptions.json"),
   stateDb: join(stateDir, "seeder-state.db"),
@@ -272,6 +277,8 @@ test("api: an open bind without a token is refused, and a loopback one is not", 
   const fixture = {
     dataDir: stateDir,
     seedersDir,
+
+    seederSourcesFile: noTable,
     manifestFile: join(stateDir, "seeders-manifest.json"),
     descriptionsFile: join(stateDir, "seeders-descriptions.json"),
     stateDb: join(stateDir, "seeder-state.db"),
@@ -327,6 +334,8 @@ setTimeout(() => {}, 6000);
   writeFileSync(configFile, JSON.stringify({
     dataDir: stateDir,
     seedersDir,
+
+    seederSourcesFile: noTable,
     manifestFile: join(stateDir, "seeders-manifest.json"),
     descriptionsFile: join(stateDir, "seeders-descriptions.json"),
     stateDb: join(stateDir, "seeder-state.db"),

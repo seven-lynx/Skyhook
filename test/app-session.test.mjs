@@ -24,6 +24,9 @@ import { loadConfig } from "../src/config.js";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = join(root, `.tmp-app-session-${process.pid}`);
 const seedersDir = join(tmp, "seeders");
+// This fixture is a two-file project: the shipped table must not join it, or the routes answer
+// for 260 sources that have nothing to do with the case.
+const noTable = join(tmp, "no-seeder-sources.json");
 const dataDir = join(tmp, "state");
 const lockPath = join(dataDir, ".app-session.lock");
 
@@ -35,6 +38,8 @@ mkdirSync(dataDir, { recursive: true });
 writeFileSync(join(tmp, "skyhook.config.json"), JSON.stringify({
   dataDir,
   seedersDir,
+
+  seederSourcesFile: noTable,
   manifestFile: join(dataDir, "seeders-manifest.json"),
   descriptionsFile: join(dataDir, "seeders-descriptions.json"),
   stateDb: join(dataDir, "seeder-state.db"),

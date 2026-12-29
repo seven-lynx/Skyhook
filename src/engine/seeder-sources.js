@@ -193,7 +193,7 @@ export function tableSeeders({ file } = {}) {
     displayName: row.displayName,
     category: row.category,
     subcategory: row.subcategory,
-    access: row.feed ? "RSS feed > Sitemap > Wayback" : "Sitemap > Wayback",
+    access: row.feed ? "RSS feed \u2192 Sitemap \u2192 Wayback" : "Sitemap \u2192 Wayback",
     description: null,
     table: true,
     siteDomain: row.siteDomain,

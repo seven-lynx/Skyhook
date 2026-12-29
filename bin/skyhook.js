@@ -642,6 +642,7 @@ async function cmdInit(a) {
     seedersDir: "seeders",
     dataDir: ".skyhook",
     categoriesFile: "config/categories.json",
+    seederSourcesFile: "config/seeder-sources.json",
     manifestFile: ".skyhook/seeders-manifest.json",
     descriptionsFile: ".skyhook/seeders-descriptions.json",
     stateDb: ".skyhook/seeder-state.db",
@@ -655,16 +656,18 @@ async function cmdInit(a) {
   writeFileSync(configFile, JSON.stringify(config, null, 2) + "\n");
 
   mkdirSync(join(dir, "config"), { recursive: true });
-  for (const f of ["categories.json", "schema.json"]) {
+  for (const f of ["categories.json", "schema.json", "seeder-sources.json"]) {
     const src = join(bundled, "config", f);
     const dst = join(dir, "config", f);
     if (existsSync(src) && !existsSync(dst)) copyFileSync(src, dst);
   }
 
   mkdirSync(join(dir, "seeders"), { recursive: true });
-  const exampleSrc = join(bundled, "seeders", "seed-example.js");
-  const exampleDst = join(dir, "seeders", "seed-example.js");
-  if (existsSync(exampleSrc) && !existsSync(exampleDst)) copyFileSync(exampleSrc, exampleDst);
+  for (const f of ["seed-example.js", "seed-table.js"]) {
+    const src = join(bundled, "seeders", f);
+    const dst = join(dir, "seeders", f);
+    if (existsSync(src) && !existsSync(dst)) copyFileSync(src, dst);
+  }
 
   mkdirSync(join(dir, ".skyhook"), { recursive: true });
 

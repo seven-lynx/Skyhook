@@ -211,3 +211,25 @@ test("runTableSeeder hands the row to the seeder and names the slug on both refu
   assert.equal(process.exitCode, 2);
   process.exitCode = savedExit;
 });
+
+test("init scaffolds the table and the runner, and the project lists every row", () => {
+  const project = join(tmp, "project");
+  mkdirSync(project, { recursive: true });
+  const bin = join(root, "bin", "skyhook.js");
+
+  const init = spawnSync(process.execPath, [bin, "init", "--yes"], { cwd: project, encoding: "utf8" });
+  assert.equal(init.status, 0, init.stderr);
+
+  const config = JSON.parse(readFileSync(join(project, "skyhook.config.json"), "utf8"));
+  assert.equal(config.seederSourcesFile, "config/seeder-sources.json");
+  assert.ok(readFileSync(join(project, "config", "seeder-sources.json"), "utf8").includes("\"sources\""));
+  assert.ok(readFileSync(join(project, "seeders", "seed-table.js"), "utf8").includes("runTableSeeder"));
+
+  const second = spawnSync(process.execPath, [bin, "init", "--yes"], { cwd: project, encoding: "utf8" });
+  assert.notEqual(second.status, 0, "a second init in the same directory is refused");
+
+  const list = spawnSync(process.execPath, [bin, "list"], { cwd: project, encoding: "utf8" });
+  assert.equal(list.status, 0, list.stderr);
+  // 260 table rows plus the example seeder init copies.
+  assert.match(list.stdout, /total 261/, list.stdout);
+});

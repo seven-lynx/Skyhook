@@ -29,6 +29,8 @@ writeFileSync(join(seedersDir, "seed-scripted.js"), `/**
  * Access: RSS feed
  * Description: A hand-written seeder.
  */
+import { appendFileSync } from "fs";
+appendFileSync(${JSON.stringify(join(tmp, "argv.log"))}, "scripted " + process.argv.slice(2).join(" ") + "\\n");
 console.log("argv " + process.argv.slice(2).join(" "));
 `);
 writeFileSync(join(seedersDir, "seed-table.js"), `/**
@@ -129,14 +131,16 @@ test("a manifest entry for the runner schedules every table row and no script", 
 });
 
 test("runOne names the row on a table entry's command line and stays silent for a script", async () => {
-  // A stub runner in place of seed-table.js: it prints the argv it was given and exits 0, so the
-  // engine's own plumbing is what the assertions cover.
+  // A stub runner in place of seed-table.js: it records the argv it was given and exits 0, so the
+  // engine's own plumbing is what the assertions cover. Both children write that record to a file
+  // before they exit, so the result does not depend on how a pipe flushes.
   writeFileSync(join(seedersDir, "seed-table.js"), [
     "/**",
     " * seed-table.js - Table Runner seeder",
     " * Access: RSS feed \u2192 Sitemap",
     " */",
-    "console.log(`argv ${process.argv.slice(2).join(\" \")}`);",
+    "import { appendFileSync } from \"fs\";",
+    `appendFileSync(${JSON.stringify(join(tmp, "argv.log"))}, "table " + process.argv.slice(2).join(" ") + "\\n");`,
     "console.log(\"Staged: 0 | Total: 0\");",
     "",
   ].join("\n"));
@@ -145,14 +149,14 @@ test("runOne names the row on a table entry's command line and stays silent for 
   const entry = discoverSeeders().find((s) => s.source === "table-one");
   const result = await runOne({ ...entry, maxAgeDays: null, skipHeadless: true }, { verbose: false });
   assert.equal(result.status, "ok");
-  // `runOne` returns a summary, not the child's stdout; the per-source log is what a person reads.
-  assert.match(readFileSync(join(stateDir, "logs", "table-one.log"), "utf8"), /argv --stage-only --source table-one/);
 
   const scripted = await runOne({ ...discoverSeeders().find((s) => s.source === "scripted"), maxAgeDays: null }, { verbose: false });
   assert.equal(scripted.status, "ok");
-  const scriptedLog = readFileSync(join(stateDir, "logs", "scripted.log"), "utf8");
-  assert.match(scriptedLog, /argv --stage-only/);
-  assert.ok(!scriptedLog.includes("--source"));
+
+  const lines = readFileSync(join(tmp, "argv.log"), "utf8").trim().split(/\r?\n/);
+  assert.deepEqual(lines, ["table --stage-only --source table-one", "scripted --stage-only"]);
+  // The per-source log is still where a person reads what a run did.
+  assert.match(readFileSync(join(stateDir, "logs", "table-one.log"), "utf8"), /Staged: 0/);
 });
 
 

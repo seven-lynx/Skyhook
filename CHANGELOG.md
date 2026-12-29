@@ -10,6 +10,14 @@ once the desktop track ships — an unsigned Windows installer (see `CODE_SIGNIN
 
 ## [Unreleased]
 
+### Added
+
+- `config/seeder-sources.json` carries 260 seeder definitions as data - name, domain, feed or
+  sitemap access, article path, category and subcategory, score - and `seeders/seed-table.js` runs
+  any row by slug. Discovery lists each row as its own source, so the schedule, the per-source log
+  and the run history work as they do for a hand-written `seed-*.js`, and `skyhook init`
+  scaffolds both files.
+
 ## [0.7.1] - 2026-12-28
 
 ### Added

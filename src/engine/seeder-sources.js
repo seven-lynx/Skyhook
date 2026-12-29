@@ -26,6 +26,7 @@
 import { readFileSync, existsSync } from "fs";
 import { resolve } from "path";
 import { getConfig } from "../config.js";
+import { CATEGORY, SUBCATEGORY, seedRssWithFallbacks } from "../core/seed.js";
 
 /** The one file that runs a table row; discovery must not list it as a source of its own. */
 export const TABLE_SCRIPT = "seed-table.js";
@@ -200,4 +201,56 @@ export function tableSeeders({ file } = {}) {
     feed: row.feed,
     score: row.score,
   }));
+}
+
+/**
+ * A row as `seedRssWithFallbacks` takes it - the same shape a `seed-*.js` spells out, with the
+ * taxonomy resolved the way `CATEGORY.X` resolves in a hand-written seeder (a mapped external id
+ * when the user's categories.json carries one, the id otherwise).
+ */
+export function rowConfig(row) {
+  const config = {
+    siteDomain: row.siteDomain,
+    cacheFileName: row.cacheFileName,
+    displayName: row.displayName,
+    articlePathRegex: row.articlePathRegex,
+    siteSuffixRegex: row.siteSuffixRegex,
+    category_id: CATEGORY[row.category] ?? row.category,
+    subcategory_id: SUBCATEGORY[row.subcategory] ?? row.subcategory,
+    source: row.source,
+    seeder_score: row.score,
+  };
+  if (row.feed) config.feedUrl = row.feed;
+  if (row.maxArticles != null) config.maxArticles = row.maxArticles;
+  return config;
+}
+
+/** The value after `--flag`, or null. */
+function flagValue(argv, flag) {
+  const args = argv ?? [];
+  const at = args.indexOf(flag);
+  if (at === -1) return null;
+  const value = args[at + 1];
+  return value && !value.startsWith("--") ? value : null;
+}
+
+/**
+ * Run one table row. This is what `seeders/seed-table.js` calls with the engine's
+ * `--source <slug>`; the refusal paths exit 2 before any request, so a mistyped slug costs
+ * nothing. `seed` is injectable so a test can read the config without a network.
+ */
+export async function runTableSeeder({ argv = process.argv, file, seed = seedRssWithFallbacks } = {}) {
+  const slug = flagValue(argv, "--source");
+  if (!slug) {
+    console.error("seed-table: pass --source <slug>; the slugs are the sources in config/seeder-sources.json");
+    process.exitCode = 2;
+    return null;
+  }
+  const row = seederRow(slug, { file });
+  if (!row) {
+    console.error(`seed-table: no row "${slug}" in ${file ?? seederTableFile()}`);
+    process.exitCode = 2;
+    return null;
+  }
+  return seed(rowConfig(row));
 }

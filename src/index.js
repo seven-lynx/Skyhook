@@ -25,6 +25,10 @@ export {
 export * from "./core/seed.js";
 export * from "./engine/seeder-engine.js";
 export {
+  TABLE_SCRIPT, defaultSiteSuffix, loadSeederTable, parseSeederTable, rowConfig, runTableSeeder,
+  seederRow, seederTableFile, tableSeeders,
+} from "./engine/seeder-sources.js";
+export {
   fetchViaFlareSolverr, resolveRedirect, ensureFlareSolverr, stopFlareSolverr, flareSolverrBaseUrl,
 } from "./core/cloudflare.js";
 

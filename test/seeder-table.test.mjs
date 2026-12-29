@@ -9,8 +9,10 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
+import { spawnSync } from "child_process";
 import { loadConfig } from "../src/config.js";
 import { buildIndex, discoverSeeders, resolveSeeder } from "../src/engine/seeder-engine.js";
+import { rowConfig, runTableSeeder } from "../src/engine/seeder-sources.js";
 
 const root = process.cwd();
 const tmp = join(root, `.tmp-seeder-table-${process.pid}`);
@@ -153,3 +155,59 @@ test("runOne names the row on a table entry's command line and stays silent for 
   assert.ok(!scriptedLog.includes("--source"));
 });
 
+
+test("a row becomes the config a hand-written seeder would have spelled out", () => {
+  const table = JSON.parse(readFileSync(tableFile, "utf8")).sources[0];
+  const config = rowConfig({
+    ...table,
+    articlePathRegex: new RegExp(table.articlePath, "i"),
+    siteSuffixRegex: new RegExp(".", "i"),
+    cacheFileName: `${table.source}.json`,
+    maxArticles: 500,
+    siteSuffix: ".",
+  });
+  assert.equal(config.siteDomain, table.siteDomain);
+  assert.equal(config.displayName, table.displayName);
+  assert.equal(config.feedUrl, table.feed);
+  assert.equal(config.source, table.source);
+  assert.equal(config.cacheFileName, `${table.source}.json`);
+  assert.equal(config.category_id, table.category);
+  assert.equal(config.subcategory_id, table.subcategory);
+  assert.equal(config.seeder_score, table.score);
+  assert.equal(config.maxArticles, 500);
+  assert.ok(config.articlePathRegex.test("/posts/a-post"));
+  assert.equal(config.siteSuffixRegex.source, ".");
+
+  // Without a feed the row asks for the sitemap tiers, and no maxArticles means the seeder's own.
+  const sitemapFirst = rowConfig({
+    source: "two", displayName: "Two", siteDomain: "two.example.org", feed: null,
+    articlePathRegex: /\d{4}/, siteSuffixRegex: /$^/, category: "HISTORY_IDEAS",
+    subcategory: "LEGAL_HISTORY_CONSTITUTIONAL", score: 0.6, maxArticles: null,
+    cacheFileName: "two.json",
+  });
+  assert.equal("feedUrl" in sitemapFirst, false);
+  assert.equal("maxArticles" in sitemapFirst, false);
+});
+
+test("runTableSeeder hands the row to the seeder and names the slug on both refusals", async () => {
+  let seen = null;
+  const ran = await runTableSeeder({
+    argv: ["node", "seed-table.js", "--source", "table-one", "--stage-only"],
+    file: tableFile,
+    seed: (config) => { seen = config; return config; },
+  });
+  assert.equal(seen.source, "table-one");
+  assert.equal(seen.feedUrl, "https://one.example.com/feed/");
+  assert.equal(ran.source, "table-one");
+
+  const savedExit = process.exitCode;
+  const silent = await runTableSeeder({ argv: ["node", "seed-table.js"], file: tableFile, seed: () => "ran" });
+  assert.equal(silent, null);
+  assert.equal(process.exitCode, 2);
+
+  process.exitCode = savedExit;
+  const unknown = await runTableSeeder({ argv: ["node", "seed-table.js", "--source", "no-such-row"], file: tableFile, seed: () => "ran" });
+  assert.equal(unknown, null);
+  assert.equal(process.exitCode, 2);
+  process.exitCode = savedExit;
+});

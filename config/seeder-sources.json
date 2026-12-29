@@ -1,0 +1,2509 @@
+{
+  "version": 1,
+  "note": "One row is one source. Ported on 2026-12-28 from Roam's generator, which held the only surviving copy: 260 definitions across 13 subcategories. A row without feed starts at the sitemap tier; articlePath is a regular expression matched against a URL path; score is the seeder_score hint.",
+  "sources": [
+    {
+      "source": "scotusblog",
+      "displayName": "SCOTUSblog",
+      "siteDomain": "www.scotusblog.com",
+      "feed": "https://www.scotusblog.com/feed/",
+      "articlePath": "\\d{4}",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.9
+    },
+    {
+      "source": "oyez",
+      "displayName": "Oyez",
+      "siteDomain": "www.oyez.org",
+      "articlePath": "(cases|justices)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.85
+    },
+    {
+      "source": "lawfare",
+      "displayName": "Lawfare",
+      "siteDomain": "www.lawfaremedia.org",
+      "feed": "https://www.lawfaremedia.org/feed",
+      "articlePath": "(article|analysis)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.8
+    },
+    {
+      "source": "scotus-gov",
+      "displayName": "Supreme Court",
+      "siteDomain": "www.supremecourt.gov",
+      "articlePath": "(opinions|about)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.85
+    },
+    {
+      "source": "legalhistoryblog",
+      "displayName": "Legal History Blog",
+      "siteDomain": "legalhistoryblog.blogspot.com",
+      "feed": "https://legalhistoryblog.blogspot.com/feeds/posts/default",
+      "articlePath": "\\d{4}",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.75
+    },
+    {
+      "source": "balkinization",
+      "displayName": "Balkinization",
+      "siteDomain": "balkin.blogspot.com",
+      "feed": "https://balkin.blogspot.com/feeds/posts/default",
+      "articlePath": "\\d{4}",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.75
+    },
+    {
+      "source": "volokh",
+      "displayName": "Volokh Conspiracy",
+      "siteDomain": "reason.com",
+      "feed": "https://reason.com/volokh/feed/",
+      "articlePath": "volokh",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.7
+    },
+    {
+      "source": "ejiltalk",
+      "displayName": "EJIL:Talk!",
+      "siteDomain": "www.ejiltalk.org",
+      "feed": "https://www.ejiltalk.org/feed/",
+      "articlePath": "([a-z0-9-]+-)+",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.7
+    },
+    {
+      "source": "justsecurity",
+      "displayName": "Just Security",
+      "siteDomain": "www.justsecurity.org",
+      "feed": "https://www.justsecurity.org/feed/",
+      "articlePath": "\\d{4}",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.75
+    },
+    {
+      "source": "lii",
+      "displayName": "LII Cornell",
+      "siteDomain": "www.law.cornell.edu",
+      "feed": "https://www.law.cornell.edu/feeds/",
+      "articlePath": "(wex|supct|constitution)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.8
+    },
+    {
+      "source": "national-archives",
+      "displayName": "National Archives",
+      "siteDomain": "www.archives.gov",
+      "feed": "https://www.archives.gov/feed",
+      "articlePath": "(news|research|milestone-documents)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.7
+    },
+    {
+      "source": "loc-law",
+      "displayName": "Law Library of Congress",
+      "siteDomain": "blogs.loc.gov",
+      "feed": "https://blogs.loc.gov/law/feed/",
+      "articlePath": "law",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.8
+    },
+    {
+      "source": "constitutioncenter",
+      "displayName": "Constitution Center",
+      "siteDomain": "constitutioncenter.org",
+      "feed": "https://constitutioncenter.org/feed",
+      "articlePath": "(blog|news|education)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.75
+    },
+    {
+      "source": "harvardlawreview",
+      "displayName": "Harvard Law Review",
+      "siteDomain": "harvardlawreview.org",
+      "feed": "https://harvardlawreview.org/feed/",
+      "articlePath": "print",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.8
+    },
+    {
+      "source": "stanfordlawreview",
+      "displayName": "Stanford Law Review",
+      "siteDomain": "www.stanfordlawreview.org",
+      "feed": "https://www.stanfordlawreview.org/feed/",
+      "articlePath": "(online|print)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.8
+    },
+    {
+      "source": "columbialawreview",
+      "displayName": "Columbia Law Review",
+      "siteDomain": "columbialawreview.org",
+      "feed": "https://columbialawreview.org/feed/",
+      "articlePath": "(content|article)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.75
+    },
+    {
+      "source": "nuremberg",
+      "displayName": "Nuremberg Trials Project",
+      "siteDomain": "nuremberg.law.harvard.edu",
+      "articlePath": "(documents|transcripts)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.7
+    },
+    {
+      "source": "yale-law",
+      "displayName": "Yale Law School",
+      "siteDomain": "law.yale.edu",
+      "articlePath": "(news|events|student-life)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.65
+    },
+    {
+      "source": "magna-carta",
+      "displayName": "Magna Carta Project",
+      "siteDomain": "magnacarta.cmp.uea.ac.uk",
+      "articlePath": "(read|feature_of_the_month)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.6
+    },
+    {
+      "source": "constitution-society",
+      "displayName": "Constitution Society",
+      "siteDomain": "www.constitution.org",
+      "articlePath": "(cons|lib|ps)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "LEGAL_HISTORY_CONSTITUTIONAL",
+      "score": 0.6
+    },
+    {
+      "source": "sciencemuseum",
+      "displayName": "Science Museum",
+      "siteDomain": "www.sciencemuseum.org.uk",
+      "feed": "https://www.sciencemuseum.org.uk/rss.xml",
+      "articlePath": "(objects-and-stories|see-and-do)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.85
+    },
+    {
+      "source": "computerhistory",
+      "displayName": "Computer History Museum",
+      "siteDomain": "computerhistory.org",
+      "feed": "https://computerhistory.org/feed/",
+      "articlePath": "(blog|timeline|exhibits)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.85
+    },
+    {
+      "source": "chstm",
+      "displayName": "CHSTM",
+      "siteDomain": "www.chstm.org",
+      "feed": "https://www.chstm.org/feed",
+      "articlePath": "(content|publications)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.7
+    },
+    {
+      "source": "todayinsci",
+      "displayName": "Today in Science History",
+      "siteDomain": "www.todayinsci.com",
+      "articlePath": "\\d+",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.65
+    },
+    {
+      "source": "lindahall",
+      "displayName": "Linda Hall Library",
+      "siteDomain": "www.lindahall.org",
+      "feed": "https://www.lindahall.org/feed/",
+      "articlePath": "(experience|research|about)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.7
+    },
+    {
+      "source": "sciencehistory",
+      "displayName": "Science History Institute",
+      "siteDomain": "www.sciencehistory.org",
+      "feed": "https://www.sciencehistory.org/feed/",
+      "articlePath": "(stories|collections|about)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.8
+    },
+    {
+      "source": "hssonline",
+      "displayName": "History of Science Society",
+      "siteDomain": "hssonline.org",
+      "feed": "https://hssonline.org/feed/",
+      "articlePath": "(news|resources|publications)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.65
+    },
+    {
+      "source": "ieeeghn",
+      "displayName": "IEEE Engineering History",
+      "siteDomain": "ethw.org",
+      "articlePath": "(Milestones|Archives)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.7
+    },
+    {
+      "source": "histmed",
+      "displayName": "Historical Medical Library",
+      "siteDomain": "histmed.collegeofphysicians.org",
+      "articlePath": "(news|collections|digital)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.65
+    },
+    {
+      "source": "historyofcomputing",
+      "displayName": "History of Computing",
+      "siteDomain": "www.historyofcomputing.net",
+      "articlePath": "(timeline|people|machines)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.55
+    },
+    {
+      "source": "britishmuseum",
+      "displayName": "British Museum History",
+      "siteDomain": "www.britishmuseum.org",
+      "feed": "https://www.britishmuseum.org/blog/feed",
+      "articlePath": "blog",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.75
+    },
+    {
+      "source": "americanscientist",
+      "displayName": "American Scientist",
+      "siteDomain": "www.americanscientist.org",
+      "feed": "https://www.americanscientist.org/feed",
+      "articlePath": "(article|blog)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.75
+    },
+    {
+      "source": "smithsonian-si",
+      "displayName": "Smithsonian History",
+      "siteDomain": "www.si.edu",
+      "feed": "https://www.si.edu/feed",
+      "articlePath": "(newsdesk|stories|exhibitions)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.8
+    },
+    {
+      "source": "masshist",
+      "displayName": "Mass Historical Society",
+      "siteDomain": "www.masshist.org",
+      "feed": "https://www.masshist.org/feed",
+      "articlePath": "(blog|collections|calendar)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.65
+    },
+    {
+      "source": "bakken",
+      "displayName": "Bakken Museum",
+      "siteDomain": "thebakken.org",
+      "feed": "https://thebakken.org/feed/",
+      "articlePath": "(programs|exhibits|about)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.6
+    },
+    {
+      "source": "hunt-botanical",
+      "displayName": "Hunt Botanical",
+      "siteDomain": "www.huntbotanical.org",
+      "articlePath": "(collections|exhibitions)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.55
+    },
+    {
+      "source": "museum-tech",
+      "displayName": "Museum of Technology",
+      "siteDomain": "www.museumoftechnology.org.uk",
+      "articlePath": "(history|exhibits|collections)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.55
+    },
+    {
+      "source": "rstm",
+      "displayName": "RSTM",
+      "siteDomain": "www.rstm.org",
+      "articlePath": "(news|publications)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.5
+    },
+    {
+      "source": "acshist",
+      "displayName": "ACS History of Chemistry",
+      "siteDomain": "acshist.scs.illinois.edu",
+      "articlePath": "(newsletter|resources)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.5
+    },
+    {
+      "source": "epsociety",
+      "displayName": "EPSociety",
+      "siteDomain": "www.epsociety.org",
+      "articlePath": "(newsletter|resources)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "HISTORY_SCIENCE_TECHNOLOGY",
+      "score": 0.5
+    },
+    {
+      "source": "rmg",
+      "displayName": "Royal Museums Greenwich",
+      "siteDomain": "www.rmg.co.uk",
+      "feed": "https://www.rmg.co.uk/rss.xml",
+      "articlePath": "(stories|collections|whats-on)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.85
+    },
+    {
+      "source": "nautiluslive",
+      "displayName": "Nautilus Live",
+      "siteDomain": "nautiluslive.org",
+      "feed": "https://nautiluslive.org/feeds/all",
+      "articlePath": "(blog|expedition|tech)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.8
+    },
+    {
+      "source": "mysticseaport",
+      "displayName": "Mystic Seaport",
+      "siteDomain": "mysticseaport.org",
+      "articlePath": "(explore|news|events)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.7
+    },
+    {
+      "source": "antarctic-nz",
+      "displayName": "Antarctic Heritage NZ",
+      "siteDomain": "nzaht.org",
+      "feed": "https://nzaht.org/feed/",
+      "articlePath": "(conservation|news|explore)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.7
+    },
+    {
+      "source": "mariners-museum",
+      "displayName": "Mariners Museum",
+      "siteDomain": "www.marinersmuseum.org",
+      "articlePath": "(explore|collections|news)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.7
+    },
+    {
+      "source": "nasa-history",
+      "displayName": "NASA History",
+      "siteDomain": "history.nasa.gov",
+      "articlePath": "(spdocs|publications|topics)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.85
+    },
+    {
+      "source": "noaa-exploration",
+      "displayName": "NOAA Ocean Exploration",
+      "siteDomain": "oceanexplorer.noaa.gov",
+      "feed": "https://oceanexplorer.noaa.gov/news/rss/news.rss",
+      "articlePath": "(explorations|news|okeanos)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.85
+    },
+    {
+      "source": "centennialofflight",
+      "displayName": "Centennial of Flight",
+      "siteDomain": "www.centennialofflight.net",
+      "articlePath": "(essay|history)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.6
+    },
+    {
+      "source": "rgs",
+      "displayName": "Royal Geographical Society",
+      "siteDomain": "www.rgs.org",
+      "feed": "https://www.rgs.org/feed/",
+      "articlePath": "(about|news|research)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.75
+    },
+    {
+      "source": "lindbergh",
+      "displayName": "Lindbergh Foundation",
+      "siteDomain": "www.lindberghfoundation.org",
+      "articlePath": "(news|history|programs)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.55
+    },
+    {
+      "source": "360cities",
+      "displayName": "360Cities",
+      "siteDomain": "www.360cities.net",
+      "feed": "https://www.360cities.net/feed/",
+      "articlePath": "(image|area|set)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.55
+    },
+    {
+      "source": "mapping-ocean",
+      "displayName": "Mapping the Ocean",
+      "siteDomain": "www.mappingtheocean.org",
+      "articlePath": "(news|projects|resources)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.5
+    },
+    {
+      "source": "amhistory-si",
+      "displayName": "American History Museum",
+      "siteDomain": "americanhistory.si.edu",
+      "feed": "https://americanhistory.si.edu/feed",
+      "articlePath": "(blog|collections|exhibitions)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.8
+    },
+    {
+      "source": "vintage-maps",
+      "displayName": "Vintage Map Shop",
+      "siteDomain": "www.thevintagemapshop.com",
+      "articlePath": "(product|blog)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.5
+    },
+    {
+      "source": "yukon-news",
+      "displayName": "Yukon News Archives",
+      "siteDomain": "www.yukon-news.com",
+      "feed": "https://www.yukon-news.com/feed/",
+      "articlePath": "(news|opinion|sports)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.55
+    },
+    {
+      "source": "lewis-exploration",
+      "displayName": "Museum of American Exploration",
+      "siteDomain": "www.lewisexploration.org",
+      "articlePath": "(history|collections|news)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.55
+    },
+    {
+      "source": "scott-polar",
+      "displayName": "Scott Polar Research Institute",
+      "siteDomain": "www.spri.cam.ac.uk",
+      "feed": "https://www.spri.cam.ac.uk/news/feed/",
+      "articlePath": "(news|museum|research)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.7
+    },
+    {
+      "source": "discoverfrance",
+      "displayName": "Discover France",
+      "siteDomain": "www.discoverfrance.net",
+      "articlePath": "(France|Colonies)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.5
+    },
+    {
+      "source": "mountain-photos",
+      "displayName": "Mountains Travel Photos",
+      "siteDomain": "www.mountainsoftravelphotos.com",
+      "articlePath": "([A-Z][a-z]+[-])",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.45
+    },
+    {
+      "source": "fremont-map",
+      "displayName": "Fremonts Map",
+      "siteDomain": "www.fremontsmap.com",
+      "articlePath": "(maps|history|explore)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "EXPLORATION_DISCOVERY",
+      "score": 0.45
+    },
+    {
+      "source": "jstor-daily",
+      "displayName": "JSTOR Daily",
+      "siteDomain": "daily.jstor.org",
+      "feed": "https://daily.jstor.org/feed/",
+      "articlePath": "([a-z0-9-]+-)+",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.85
+    },
+    {
+      "source": "aeon-history",
+      "displayName": "Aeon History",
+      "siteDomain": "aeon.co",
+      "feed": "https://aeon.co/feeds.rss",
+      "articlePath": "(essays|ideas)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.8
+    },
+    {
+      "source": "pdr",
+      "displayName": "Public Domain Review",
+      "siteDomain": "publicdomainreview.org",
+      "feed": "https://publicdomainreview.org/feed/",
+      "articlePath": "(essay|collection|feature)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.85
+    },
+    {
+      "source": "theconversation-history",
+      "displayName": "The Conversation History",
+      "siteDomain": "theconversation.com",
+      "feed": "https://theconversation.com/us/history/rss",
+      "articlePath": "(us|global)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.75
+    },
+    {
+      "source": "historytoday",
+      "displayName": "History Today",
+      "siteDomain": "www.historytoday.com",
+      "feed": "https://www.historytoday.com/rss.xml",
+      "articlePath": "(archive|blog)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.8
+    },
+    {
+      "source": "thehistoryblog",
+      "displayName": "The History Blog",
+      "siteDomain": "www.thehistoryblog.com",
+      "feed": "https://www.thehistoryblog.com/feed",
+      "articlePath": "archives",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.7
+    },
+    {
+      "source": "laphamsquarterly",
+      "displayName": "Lapham's Quarterly",
+      "siteDomain": "www.laphamsquarterly.org",
+      "feed": "https://www.laphamsquarterly.org/rss.xml",
+      "articlePath": "(roundtable|essay|archive)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.8
+    },
+    {
+      "source": "americanscholar",
+      "displayName": "The American Scholar",
+      "siteDomain": "theamericanscholar.org",
+      "feed": "https://theamericanscholar.org/feed/",
+      "articlePath": "([a-z0-9-]+-)+",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.75
+    },
+    {
+      "source": "cabinetmagazine",
+      "displayName": "Cabinet Magazine",
+      "siteDomain": "www.cabinetmagazine.org",
+      "articlePath": "(issues|kiosk)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.7
+    },
+    {
+      "source": "3quarksdaily",
+      "displayName": "3 Quarks Daily",
+      "siteDomain": "3quarksdaily.com",
+      "feed": "https://3quarksdaily.com/feed",
+      "articlePath": "\\d{4}",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.7
+    },
+    {
+      "source": "marginalrevolution",
+      "displayName": "Marginal Revolution",
+      "siteDomain": "marginalrevolution.com",
+      "feed": "https://marginalrevolution.com/feed",
+      "articlePath": "([a-z0-9-]+-)+",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.75
+    },
+    {
+      "source": "edge-org",
+      "displayName": "Edge.org",
+      "siteDomain": "www.edge.org",
+      "feed": "https://www.edge.org/feed/",
+      "articlePath": "(conversation|annual-question)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.75
+    },
+    {
+      "source": "aldaily",
+      "displayName": "Arts & Letters Daily",
+      "siteDomain": "www.aldaily.com",
+      "articlePath": "(articles|essays)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.7
+    },
+    {
+      "source": "chronicle",
+      "displayName": "Chronicle of Higher Ed",
+      "siteDomain": "www.chronicle.com",
+      "feed": "https://www.chronicle.com/feed/",
+      "articlePath": "(article|feature)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.75
+    },
+    {
+      "source": "lrb",
+      "displayName": "London Review of Books",
+      "siteDomain": "www.lrb.co.uk",
+      "feed": "https://www.lrb.co.uk/feeds/rss",
+      "articlePath": "(the-paper|blog|podcasts)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.8
+    },
+    {
+      "source": "nybooks",
+      "displayName": "NY Review of Books",
+      "siteDomain": "www.nybooks.com",
+      "feed": "https://www.nybooks.com/feed/",
+      "articlePath": "(articles|online)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.8
+    },
+    {
+      "source": "parisreview",
+      "displayName": "The Paris Review",
+      "siteDomain": "www.theparisreview.org",
+      "feed": "https://www.theparisreview.org/blog/feed/",
+      "articlePath": "(blog|interviews)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.8
+    },
+    {
+      "source": "tls",
+      "displayName": "TLS",
+      "siteDomain": "www.the-tls.co.uk",
+      "feed": "https://www.the-tls.co.uk/feed/",
+      "articlePath": "(articles|regulars)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.75
+    },
+    {
+      "source": "nplusone",
+      "displayName": "n+1 Magazine",
+      "siteDomain": "www.nplusonemag.com",
+      "feed": "https://www.nplusonemag.com/feed/",
+      "articlePath": "issue",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.75
+    },
+    {
+      "source": "quod-lib",
+      "displayName": "Quod Lib",
+      "siteDomain": "quod.lib.umich.edu",
+      "articlePath": "(cgi|text|t)",
+      "category": "HISTORY_IDEAS",
+      "subcategory": "CULTURAL_INTELLECTUAL_HISTORY",
+      "score": 0.65
+    },
+    {
+      "source": "forteanzoology",
+      "displayName": "Fortean Zoology",
+      "siteDomain": "forteanzoology.blogspot.com",
+      "feed": "https://forteanzoology.blogspot.com/feeds/posts/default",
+      "articlePath": "\\d{4}",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.7
+    },
+    {
+      "source": "cryptomundo",
+      "displayName": "Cryptomundo",
+      "siteDomain": "cryptomundo.com",
+      "feed": "https://cryptomundo.com/feed/",
+      "articlePath": "(cryptozoology|breaking-news)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.7
+    },
+    {
+      "source": "cfz",
+      "displayName": "CFZ",
+      "siteDomain": "www.cfz.org.uk",
+      "articlePath": "(news|publications|about)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.6
+    },
+    {
+      "source": "iup-crypto",
+      "displayName": "IUP Cryptozoology",
+      "siteDomain": "www.iup.edu",
+      "articlePath": "(cryptozoology|academics)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.55
+    },
+    {
+      "source": "monsterlibrary",
+      "displayName": "Monster Library",
+      "siteDomain": "www.monsterlibrary.org",
+      "articlePath": "(creatures|articles)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.5
+    },
+    {
+      "source": "newanimal",
+      "displayName": "New Animal",
+      "siteDomain": "www.newanimal.org",
+      "articlePath": "(articles|creatures)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.5
+    },
+    {
+      "source": "americanmonsters",
+      "displayName": "American Monsters",
+      "siteDomain": "www.americanmonsters.com",
+      "feed": "https://www.americanmonsters.com/feed/",
+      "articlePath": "([a-z0-9-]+-)+",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.55
+    },
+    {
+      "source": "oregonbigfoot",
+      "displayName": "Oregon Bigfoot",
+      "siteDomain": "www.oregonbigfoot.com",
+      "articlePath": "(sightings|reports|history)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.45
+    },
+    {
+      "source": "lochness",
+      "displayName": "Loch Ness",
+      "siteDomain": "www.lochness.co.uk",
+      "feed": "https://www.lochness.co.uk/feed/",
+      "articlePath": "(news|sightings|history)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.5
+    },
+    {
+      "source": "shadowlands",
+      "displayName": "The Shadowlands",
+      "siteDomain": "www.theshadowlands.net",
+      "articlePath": "(creatures|places)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.45
+    },
+    {
+      "source": "bcscc",
+      "displayName": "BC Scientific Cryptozoology",
+      "siteDomain": "www.bcscc.ca",
+      "articlePath": "(sightings|research|about)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.5
+    },
+    {
+      "source": "phantomsandmonsters",
+      "displayName": "Phantoms & Monsters",
+      "siteDomain": "www.phantomsandmonsters.com",
+      "feed": "https://www.phantomsandmonsters.com/feeds/posts/default",
+      "articlePath": "\\d{4}",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.55
+    },
+    {
+      "source": "mythicalcreatures",
+      "displayName": "Mythical Creatures Guide",
+      "siteDomain": "www.mythicalcreaturesguide.com",
+      "articlePath": "([a-z-]+)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.5
+    },
+    {
+      "source": "strangehistory",
+      "displayName": "Strange History",
+      "siteDomain": "www.strangehistory.net",
+      "feed": "https://www.strangehistory.net/feed/",
+      "articlePath": "\\d{4}",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.6
+    },
+    {
+      "source": "cryptosrus",
+      "displayName": "Cryptos R Us",
+      "siteDomain": "www.cryptosrus.com",
+      "feed": "https://www.cryptosrus.com/feed/",
+      "articlePath": "(crypto|podcast|news)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.45
+    },
+    {
+      "source": "thecryptozoologist",
+      "displayName": "The Cryptozoologist",
+      "siteDomain": "www.thecryptozoologist.weebly.com",
+      "articlePath": "(blog|cryptids)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.4
+    },
+    {
+      "source": "beastsofmythology",
+      "displayName": "Beasts of Mythology",
+      "siteDomain": "beastsofmythology.blogspot.com",
+      "feed": "https://beastsofmythology.blogspot.com/feeds/posts/default",
+      "articlePath": "\\d{4}",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.5
+    },
+    {
+      "source": "inexplicata",
+      "displayName": "Inexplicata",
+      "siteDomain": "inexplicata.blogspot.com",
+      "feed": "https://inexplicata.blogspot.com/feeds/posts/default",
+      "articlePath": "\\d{4}",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.55
+    },
+    {
+      "source": "unknown-creatures",
+      "displayName": "Unknown Creatures",
+      "siteDomain": "www.unknown-creatures.com",
+      "articlePath": "(sightings|research|about)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.45
+    },
+    {
+      "source": "mythicalcreatures-blog",
+      "displayName": "Mythical Creatures Blog",
+      "siteDomain": "mythicalcreatures.blog",
+      "feed": "https://mythicalcreatures.blog/feed/",
+      "articlePath": "([a-z0-9-]+-)+",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "CRYPTOZOOLOGY_MYTHICAL",
+      "score": 0.5
+    },
+    {
+      "source": "forteana",
+      "displayName": "Forteana",
+      "siteDomain": "www.forteana.org",
+      "articlePath": "(html|articles)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.65
+    },
+    {
+      "source": "anomalist",
+      "displayName": "Anomalist",
+      "siteDomain": "www.anomalist.com",
+      "feed": "https://www.anomalist.com/feed.xml",
+      "articlePath": "(report|features)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.7
+    },
+    {
+      "source": "mysteriousuniverse",
+      "displayName": "Mysterious Universe",
+      "siteDomain": "mysteriousuniverse.org",
+      "feed": "https://mysteriousuniverse.org/feed/",
+      "articlePath": "\\d{4}",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.65
+    },
+    {
+      "source": "the-anomalist",
+      "displayName": "The Anomalist Daily",
+      "siteDomain": "theanomalist.com",
+      "articlePath": "(daily|articles)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.6
+    },
+    {
+      "source": "dailygrail",
+      "displayName": "Daily Grail",
+      "siteDomain": "www.dailygrail.com",
+      "feed": "https://www.dailygrail.com/feed/",
+      "articlePath": "\\d{4}",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.65
+    },
+    {
+      "source": "forteantimes",
+      "displayName": "Fortean Times",
+      "siteDomain": "www.forteantimes.com",
+      "feed": "https://www.forteantimes.com/feed",
+      "articlePath": "(articles|news|features)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.7
+    },
+    {
+      "source": "unexplained-mysteries",
+      "displayName": "Unexplained Mysteries",
+      "siteDomain": "www.unexplained-mysteries.com",
+      "feed": "https://www.unexplained-mysteries.com/feed/",
+      "articlePath": "(news|forum)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.6
+    },
+    {
+      "source": "abovetopsecret",
+      "displayName": "Above Top Secret",
+      "siteDomain": "www.abovetopsecret.com",
+      "articlePath": "(forum|pages)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.55
+    },
+    {
+      "source": "blackvault",
+      "displayName": "The Black Vault",
+      "siteDomain": "www.theblackvault.com",
+      "feed": "https://www.theblackvault.com/documentarchive/feed/",
+      "articlePath": "(casefiles|documentarchive|news)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.65
+    },
+    {
+      "source": "openminds",
+      "displayName": "Open Minds",
+      "siteDomain": "www.openminds.tv",
+      "feed": "https://www.openminds.tv/feed/",
+      "articlePath": "(ufo-news|radio|articles)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.55
+    },
+    {
+      "source": "earthfiles",
+      "displayName": "Earthfiles",
+      "siteDomain": "www.earthfiles.com",
+      "feed": "https://www.earthfiles.com/feed/",
+      "articlePath": "\\d{4}",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.55
+    },
+    {
+      "source": "cropcircleconnector",
+      "displayName": "Crop Circle Connector",
+      "siteDomain": "www.cropcircleconnector.com",
+      "articlePath": "(anasearch|inter|intro)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.5
+    },
+    {
+      "source": "skeptoid",
+      "displayName": "Skeptoid",
+      "siteDomain": "skeptoid.com",
+      "feed": "https://skeptoid.com/feeds/audio",
+      "articlePath": "episodes",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.7
+    },
+    {
+      "source": "csicop",
+      "displayName": "CSI",
+      "siteDomain": "www.csicop.org",
+      "feed": "https://www.csicop.org/feed/",
+      "articlePath": "(specialarticles|si)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.7
+    },
+    {
+      "source": "coasttocoastam",
+      "displayName": "Coast to Coast AM",
+      "siteDomain": "www.coasttocoastam.com",
+      "feed": "https://www.coasttocoastam.com/feed/",
+      "articlePath": "(article|show|pages)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.55
+    },
+    {
+      "source": "rense",
+      "displayName": "Rense",
+      "siteDomain": "www.rense.com",
+      "articlePath": "(general|whatsnew)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.45
+    },
+    {
+      "source": "howandwhys",
+      "displayName": "How and Whys",
+      "siteDomain": "www.howandwhys.com",
+      "feed": "https://www.howandwhys.com/feed/",
+      "articlePath": "(mysteries|history|science)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.5
+    },
+    {
+      "source": "ufohistory",
+      "displayName": "UFO History",
+      "siteDomain": "www.ufohistory.com",
+      "articlePath": "(ufos|timeline|articles)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.5
+    },
+    {
+      "source": "shc",
+      "displayName": "SHC",
+      "siteDomain": "www.shc.education",
+      "articlePath": "(resources|articles)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.45
+    },
+    {
+      "source": "forteansociety",
+      "displayName": "The Fortean Society",
+      "siteDomain": "www.forteansociety.org",
+      "articlePath": "(news|essays|resources)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "FORTEANA_ANOMALIES",
+      "score": 0.55
+    },
+    {
+      "source": "caves-org",
+      "displayName": "NSS Caves",
+      "siteDomain": "caves.org",
+      "feed": "https://caves.org/feed/",
+      "articlePath": "(news|conservation|education)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.7
+    },
+    {
+      "source": "nps-caves",
+      "displayName": "NPS Caves",
+      "siteDomain": "www.nps.gov",
+      "feed": "https://www.nps.gov/subjects/caves/index.htm",
+      "articlePath": "(subjects|park)[a-z-]*",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.75
+    },
+    {
+      "source": "british-caving",
+      "displayName": "British Caving",
+      "siteDomain": "www.british-caving.org.uk",
+      "articlePath": "(news|conservation|about)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.6
+    },
+    {
+      "source": "speleogenesis",
+      "displayName": "Speleogenesis",
+      "siteDomain": "www.speleogenesis.info",
+      "articlePath": "(news|journal|articles)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.6
+    },
+    {
+      "source": "darkplace",
+      "displayName": "Dark Place",
+      "siteDomain": "www.darkplace.co.uk",
+      "feed": "https://www.darkplace.co.uk/feed/",
+      "articlePath": "\\d{4}",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.55
+    },
+    {
+      "source": "sub-urban",
+      "displayName": "Sub-Urban",
+      "siteDomain": "www.sub-urban.org",
+      "articlePath": "(projects|publications|about)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.5
+    },
+    {
+      "source": "secret-bases",
+      "displayName": "Secret Bases",
+      "siteDomain": "www.secret-bases.co.uk",
+      "articlePath": "([a-z-]+)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.5
+    },
+    {
+      "source": "coldwarhistory",
+      "displayName": "Cold War History",
+      "siteDomain": "www.coldwarhistory.org",
+      "articlePath": "(bunkers|articles|sites)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.55
+    },
+    {
+      "source": "abandoned-places",
+      "displayName": "Abandoned Places",
+      "siteDomain": "www.abandoned-places.com",
+      "feed": "https://www.abandoned-places.com/feed/",
+      "articlePath": "(blog|locations|gallery)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.55
+    },
+    {
+      "source": "urbex-uk",
+      "displayName": "Urbex UK",
+      "siteDomain": "www.urbex.co.uk",
+      "articlePath": "(locations|blog|galleries)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.5
+    },
+    {
+      "source": "subterranea",
+      "displayName": "Subterranea Britannica",
+      "siteDomain": "www.subbrit.org.uk",
+      "feed": "https://www.subbrit.org.uk/feed/",
+      "articlePath": "(sites|features|news)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.6
+    },
+    {
+      "source": "showcaves",
+      "displayName": "Show Caves",
+      "siteDomain": "www.showcaves.com",
+      "articlePath": "(english|region)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.55
+    },
+    {
+      "source": "underground-history",
+      "displayName": "Underground History",
+      "siteDomain": "www.underground-history.com",
+      "articlePath": "(history|locations|articles)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.5
+    },
+    {
+      "source": "forgotten-ny",
+      "displayName": "Forgotten NY",
+      "siteDomain": "forgotten-ny.com",
+      "feed": "https://forgotten-ny.com/feed/",
+      "articlePath": "\\d{4}",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.6
+    },
+    {
+      "source": "derelictlondon",
+      "displayName": "Derelict London",
+      "siteDomain": "www.derelictlondon.com",
+      "feed": "https://www.derelictlondon.com/feed/",
+      "articlePath": "([a-z-]+)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.6
+    },
+    {
+      "source": "karstwaters",
+      "displayName": "Karst Waters Institute",
+      "siteDomain": "www.karstwaters.org",
+      "articlePath": "(publications|news|about)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.55
+    },
+    {
+      "source": "hiddencityphila",
+      "displayName": "Hidden City Philadelphia",
+      "siteDomain": "hiddencityphila.org",
+      "feed": "https://hiddencityphila.org/feed/",
+      "articlePath": "\\d{4}",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.6
+    },
+    {
+      "source": "bunkerdave",
+      "displayName": "Bunker Dave",
+      "siteDomain": "www.bunkerdave.com",
+      "articlePath": "(bunkers|articles|about)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.45
+    },
+    {
+      "source": "mole-place",
+      "displayName": "Mole Place",
+      "siteDomain": "www.moleplace.com",
+      "articlePath": "(underground|articles|history)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.45
+    },
+    {
+      "source": "canyons-worldwide",
+      "displayName": "Canyons Worldwide",
+      "siteDomain": "www.canyonsworldwide.com",
+      "articlePath": "(canyons|articles|gallery)",
+      "category": "WEIRD_WONDERFUL",
+      "subcategory": "UNDERGROUND_SUBTERRANEAN",
+      "score": 0.5
+    },
+    {
+      "source": "ocean-si",
+      "displayName": "Smithsonian Ocean",
+      "siteDomain": "ocean.si.edu",
+      "feed": "https://ocean.si.edu/feed",
+      "articlePath": "(ocean-life|planet-ocean|conservation)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.85
+    },
+    {
+      "source": "montereybayaquarium",
+      "displayName": "Monterey Bay Aquarium",
+      "siteDomain": "www.montereybayaquarium.org",
+      "feed": "https://www.montereybayaquarium.org/feed/",
+      "articlePath": "(stories|animals|news)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.85
+    },
+    {
+      "source": "whoi",
+      "displayName": "WHOI",
+      "siteDomain": "www.whoi.edu",
+      "feed": "https://www.whoi.edu/who-we-are/media-relations/news-releases/feed/",
+      "articlePath": "(news-release|oceanus|what-we-do)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.8
+    },
+    {
+      "source": "mbari",
+      "displayName": "MBARI",
+      "siteDomain": "www.mbari.org",
+      "feed": "https://www.mbari.org/feed/",
+      "articlePath": "(news|research|data)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.85
+    },
+    {
+      "source": "scripps",
+      "displayName": "Scripps",
+      "siteDomain": "scripps.ucsd.edu",
+      "feed": "https://scripps.ucsd.edu/news/feed",
+      "articlePath": "(news|research|about)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.85
+    },
+    {
+      "source": "oceana",
+      "displayName": "Oceana",
+      "siteDomain": "oceana.org",
+      "feed": "https://oceana.org/feed/",
+      "articlePath": "(blog|reports|campaign)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.75
+    },
+    {
+      "source": "wrecksite",
+      "displayName": "Wrecksite",
+      "siteDomain": "www.wrecksite.eu",
+      "articlePath": "(wreck|about)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.6
+    },
+    {
+      "source": "shipwrecklog",
+      "displayName": "Shipwreck Log",
+      "siteDomain": "www.shipwrecklog.com",
+      "feed": "https://www.shipwrecklog.com/feed/",
+      "articlePath": "(log|news)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.6
+    },
+    {
+      "source": "oceanographicmagazine",
+      "displayName": "Oceanographic Magazine",
+      "siteDomain": "www.oceanographicmagazine.com",
+      "feed": "https://www.oceanographicmagazine.com/feed/",
+      "articlePath": "(features|news|gallery)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.7
+    },
+    {
+      "source": "sea-museum",
+      "displayName": "Australian National Maritime Museum",
+      "siteDomain": "www.sea.museum",
+      "feed": "https://www.sea.museum/feed",
+      "articlePath": "(whats-on|stories|collections)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.7
+    },
+    {
+      "source": "maritime-executive",
+      "displayName": "Maritime Executive",
+      "siteDomain": "www.maritime-executive.com",
+      "feed": "https://www.maritime-executive.com/rss",
+      "articlePath": "(article|news)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.65
+    },
+    {
+      "source": "oceantoday",
+      "displayName": "Ocean Today",
+      "siteDomain": "oceantoday.noaa.gov",
+      "articlePath": "(fullmoon|videos)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.65
+    },
+    {
+      "source": "coast-noaa",
+      "displayName": "NOAA Coast",
+      "siteDomain": "coast.noaa.gov",
+      "articlePath": "(digitalcoast|topics|data)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.7
+    },
+    {
+      "source": "marine-conservation",
+      "displayName": "Marine Conservation",
+      "siteDomain": "www.marineconservation.org.au",
+      "feed": "https://www.marineconservation.org.au/feed/",
+      "articlePath": "(news|resources|campaigns)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.65
+    },
+    {
+      "source": "pew-oceans",
+      "displayName": "Pew Oceans",
+      "siteDomain": "www.pewtrusts.org",
+      "feed": "https://www.pewtrusts.org/en/rss/research-and-analysis.rss",
+      "articlePath": "(research-and-analysis|topic)\\/oceans",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.75
+    },
+    {
+      "source": "maritimemuseums",
+      "displayName": "Maritime Museums",
+      "siteDomain": "www.maritimemuseums.org",
+      "articlePath": "(museums|news|events)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.55
+    },
+    {
+      "source": "naa-maritime",
+      "displayName": "NAA Maritime",
+      "siteDomain": "www.naa.gov.au",
+      "articlePath": "(explore-collection|research-your-family)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.55
+    },
+    {
+      "source": "oceanexplorer-noaa",
+      "displayName": "NOAA Ocean Explorer",
+      "siteDomain": "oceanexplorer.noaa.gov",
+      "feed": "https://oceanexplorer.noaa.gov/news/rss/news.rss",
+      "articlePath": "(explorations|news|okeanos)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.85
+    },
+    {
+      "source": "historical-seafaring",
+      "displayName": "Historical Seafaring",
+      "siteDomain": "www.historicalseafaring.org",
+      "articlePath": "(articles|resources|about)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.5
+    },
+    {
+      "source": "marinebio",
+      "displayName": "Marine Bio Conservation",
+      "siteDomain": "www.marinebio.org",
+      "feed": "https://www.marinebio.org/feed/",
+      "articlePath": "(conservation|species|news)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "OCEANS_MARITIME",
+      "score": 0.7
+    },
+    {
+      "source": "nps-deserts",
+      "displayName": "NPS Deserts",
+      "siteDomain": "www.nps.gov",
+      "feed": "https://www.nps.gov/subjects/deserts/index.htm",
+      "articlePath": "(park|place)[a-z-]*",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.75
+    },
+    {
+      "source": "desertmuseum",
+      "displayName": "Arizona-Sonora Desert Museum",
+      "siteDomain": "www.desertmuseum.org",
+      "feed": "https://www.desertmuseum.org/feed/",
+      "articlePath": "(visit|programs|about)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.75
+    },
+    {
+      "source": "sonoraninstitute",
+      "displayName": "Sonoran Institute",
+      "siteDomain": "sonoraninstitute.org",
+      "feed": "https://sonoraninstitute.org/feed/",
+      "articlePath": "(news|projects|resources)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.7
+    },
+    {
+      "source": "desertusa",
+      "displayName": "DesertUSA",
+      "siteDomain": "www.desertusa.com",
+      "feed": "https://www.desertusa.com/feed/",
+      "articlePath": "(articles|adventures|animals)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.65
+    },
+    {
+      "source": "desertresearch",
+      "displayName": "Desert Research Institute",
+      "siteDomain": "www.dri.edu",
+      "feed": "https://www.dri.edu/feed/",
+      "articlePath": "(news|research|about)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.75
+    },
+    {
+      "source": "mojavedesert",
+      "displayName": "Mojave Desert",
+      "siteDomain": "www.mojavedesert.net",
+      "articlePath": "(plants|animals|geology)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.6
+    },
+    {
+      "source": "desert-ecology-au",
+      "displayName": "Desert Ecology Australia",
+      "siteDomain": "www.desertecology.com.au",
+      "articlePath": "(research|news|about)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.6
+    },
+    {
+      "source": "sahara-overland",
+      "displayName": "Sahara Overland",
+      "siteDomain": "www.sahara-overland.com",
+      "feed": "https://www.sahara-overland.com/feed/",
+      "articlePath": "(travelogues|routes|preparation)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.55
+    },
+    {
+      "source": "namibweb",
+      "displayName": "NamibWeb",
+      "siteDomain": "www.namibweb.com",
+      "articlePath": "(plants|animals|geography)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.55
+    },
+    {
+      "source": "australian-desert",
+      "displayName": "Australian Desert",
+      "siteDomain": "www.australiandesert.com",
+      "articlePath": "(facts|animals|plants)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.5
+    },
+    {
+      "source": "desert-archaeology",
+      "displayName": "Desert Archaeology",
+      "siteDomain": "www.desertarchaeology.org",
+      "articlePath": "(projects|news|about)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.55
+    },
+    {
+      "source": "sandboarding",
+      "displayName": "Sandboarding",
+      "siteDomain": "www.sand-boarding.com",
+      "articlePath": "(locations|guides|news)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.45
+    },
+    {
+      "source": "desert-knowledge",
+      "displayName": "Desert Knowledge Australia",
+      "siteDomain": "www.dka.com.au",
+      "feed": "https://www.dka.com.au/feed/",
+      "articlePath": "(news|projects|about)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.6
+    },
+    {
+      "source": "arizona-desert-museum",
+      "displayName": "Arizona Desert Museum",
+      "siteDomain": "www.arizonasonoradesertmuseum.com",
+      "feed": "https://www.arizonasonoradesertmuseum.com/feed/",
+      "articlePath": "(news|exhibits|about)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.65
+    },
+    {
+      "source": "gobi-desert",
+      "displayName": "Gobi Desert",
+      "siteDomain": "www.gobidesert.org",
+      "articlePath": "(facts|animals|plants)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.5
+    },
+    {
+      "source": "arabian-desert",
+      "displayName": "Arabian Desert",
+      "siteDomain": "arabian-desert.blogspot.com",
+      "feed": "https://arabian-desert.blogspot.com/feeds/posts/default",
+      "articlePath": "\\d{4}",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.5
+    },
+    {
+      "source": "taklamakan",
+      "displayName": "Taklamakan Desert",
+      "siteDomain": "taklamakan-desert.blogspot.com",
+      "feed": "https://taklamakan-desert.blogspot.com/feeds/posts/default",
+      "articlePath": "\\d{4}",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.45
+    },
+    {
+      "source": "desert-biodiversity",
+      "displayName": "Desert Biodiversity",
+      "siteDomain": "www.desertbiodiversity.org",
+      "articlePath": "(plants|animals|about)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.5
+    },
+    {
+      "source": "cold-deserts",
+      "displayName": "Cold Deserts",
+      "siteDomain": "www.colddeserts.org",
+      "articlePath": "(about|gallery|articles)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.45
+    },
+    {
+      "source": "desert-geography",
+      "displayName": "Desert Geography",
+      "siteDomain": "www.desertgeography.com",
+      "articlePath": "(articles|maps|about)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "DESERTS_ARID_LANDS",
+      "score": 0.5
+    },
+    {
+      "source": "nps-mountains",
+      "displayName": "NPS Mountains",
+      "siteDomain": "www.nps.gov",
+      "articlePath": "(subjects|park)[a-z-]*\\/mountain",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.75
+    },
+    {
+      "source": "appalachiantrail",
+      "displayName": "Appalachian Trail Conservancy",
+      "siteDomain": "appalachiantrail.org",
+      "feed": "https://appalachiantrail.org/feed/",
+      "articlePath": "(explore|news|about)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.75
+    },
+    {
+      "source": "sierranevada",
+      "displayName": "Sierra Nevada",
+      "siteDomain": "www.sierranevada.geol.ucsb.edu",
+      "articlePath": "(research|about|resources)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.6
+    },
+    {
+      "source": "alpineclub",
+      "displayName": "American Alpine Club",
+      "siteDomain": "www.americanalpineclub.org",
+      "feed": "https://www.americanalpineclub.org/feed/",
+      "articlePath": "(news|publications|library)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.7
+    },
+    {
+      "source": "americanhiking",
+      "displayName": "American Hiking Society",
+      "siteDomain": "americanhiking.org",
+      "feed": "https://americanhiking.org/feed/",
+      "articlePath": "(blog|resources|advocacy)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.65
+    },
+    {
+      "source": "summitpost",
+      "displayName": "SummitPost",
+      "siteDomain": "www.summitpost.org",
+      "articlePath": "(mountain|area|route)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.7
+    },
+    {
+      "source": "alpinist",
+      "displayName": "Alpinist",
+      "siteDomain": "www.alpinist.com",
+      "feed": "https://www.alpinist.com/feed/",
+      "articlePath": "(newswire|features|climbing-life)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.75
+    },
+    {
+      "source": "glacierchange",
+      "displayName": "Glacier Change",
+      "siteDomain": "www.graniteglacier-blog.com",
+      "feed": "https://www.graniteglacier-blog.com/feed/",
+      "articlePath": "(blog)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.6
+    },
+    {
+      "source": "14ers",
+      "displayName": "Colorado 14ers",
+      "siteDomain": "www.14ers.com",
+      "feed": "https://www.14ers.com/feed/",
+      "articlePath": "(php14ers|tripreport|peak)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.6
+    },
+    {
+      "source": "thebmc",
+      "displayName": "The BMC",
+      "siteDomain": "www.thebmc.co.uk",
+      "feed": "https://www.thebmc.co.uk/rss.xml",
+      "articlePath": "(articles|news|events)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.7
+    },
+    {
+      "source": "4000metres",
+      "displayName": "4000 Metres",
+      "siteDomain": "www.4000metres.com",
+      "articlePath": "(trips|articles|gallery)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.55
+    },
+    {
+      "source": "mountainplanet",
+      "displayName": "Mountain Planet",
+      "siteDomain": "mountainplanet.com",
+      "articlePath": "(mountains|routes|expeditions)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.55
+    },
+    {
+      "source": "alpine-institute",
+      "displayName": "Alpine Institute",
+      "siteDomain": "www.alpineinstitute.com",
+      "feed": "https://www.alpineinstitute.com/feed/",
+      "articlePath": "(blog|programs|about)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.6
+    },
+    {
+      "source": "pcta",
+      "displayName": "Pacific Crest Trail Association",
+      "siteDomain": "www.pcta.org",
+      "feed": "https://www.pcta.org/feed/",
+      "articlePath": "(discover-the-trail|news|our-work)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.65
+    },
+    {
+      "source": "themountaineer",
+      "displayName": "The Mountaineer",
+      "siteDomain": "www.mountaineers.org",
+      "feed": "https://www.mountaineers.org/blog/feed/",
+      "articlePath": "(blog|activities|about)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.65
+    },
+    {
+      "source": "crowsnest",
+      "displayName": "Crowsnest Mountain",
+      "siteDomain": "www.crowsnestmountainwild.ca",
+      "articlePath": "(trails|wildlife|about)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.45
+    },
+    {
+      "source": "peakbagger",
+      "displayName": "Peakbagger",
+      "siteDomain": "www.peakbagger.com",
+      "articlePath": "(list|peak|range)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.6
+    },
+    {
+      "source": "wildsnow",
+      "displayName": "WildSnow",
+      "siteDomain": "www.wildsnow.com",
+      "feed": "https://www.wildsnow.com/feed/",
+      "articlePath": "\\d{4}",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.6
+    },
+    {
+      "source": "exploring-alpine",
+      "displayName": "Exploring Alpine",
+      "siteDomain": "www.exploringalpine.com",
+      "feed": "https://www.exploringalpine.com/feed/",
+      "articlePath": "(blog|trip-reports|resources)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.55
+    },
+    {
+      "source": "rmtrr",
+      "displayName": "Rocky Mountain TRR",
+      "siteDomain": "www.rmtrr.org",
+      "articlePath": "(trails|news|about)",
+      "category": "PEOPLE_PLACES",
+      "subcategory": "MOUNTAINS_ALPINE",
+      "score": 0.5
+    },
+    {
+      "source": "nia-nih",
+      "displayName": "NIA NIH",
+      "siteDomain": "www.nia.nih.gov",
+      "feed": "https://www.nia.nih.gov/rss.xml",
+      "articlePath": "(news|health|research)",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.9
+    },
+    {
+      "source": "lifespanio",
+      "displayName": "Lifespan.io",
+      "siteDomain": "www.lifespan.io",
+      "feed": "https://www.lifespan.io/feed/",
+      "articlePath": "(news|topic)",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.8
+    },
+    {
+      "source": "fightaging",
+      "displayName": "Fight Aging!",
+      "siteDomain": "www.fightaging.org",
+      "feed": "https://www.fightaging.org/feed/",
+      "articlePath": "archives",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.8
+    },
+    {
+      "source": "aging-us",
+      "displayName": "Aging (journal)",
+      "siteDomain": "www.aging-us.com",
+      "articlePath": "(article|review)",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.75
+    },
+    {
+      "source": "longevity-tech",
+      "displayName": "Longevity.Technology",
+      "siteDomain": "longevity.technology",
+      "feed": "https://longevity.technology/feed/",
+      "articlePath": "(news|science|lifestyle)",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.7
+    },
+    {
+      "source": "salk-aging",
+      "displayName": "Salk Institute Aging",
+      "siteDomain": "www.salk.edu",
+      "feed": "https://www.salk.edu/news-release/feed/",
+      "articlePath": "(news-release|research)",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.8
+    },
+    {
+      "source": "buckinstitute",
+      "displayName": "Buck Institute",
+      "siteDomain": "www.buckinstitute.org",
+      "feed": "https://www.buckinstitute.org/feed/",
+      "articlePath": "(news|research|labs)",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.8
+    },
+    {
+      "source": "gladstone",
+      "displayName": "Gladstone Aging",
+      "siteDomain": "gladstone.org",
+      "feed": "https://gladstone.org/news/feed",
+      "articlePath": "(news|research|people)",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.8
+    },
+    {
+      "source": "afar",
+      "displayName": "AFAR",
+      "siteDomain": "www.afar.org",
+      "feed": "https://www.afar.org/feed/",
+      "articlePath": "(news|research|grants)",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.7
+    },
+    {
+      "source": "geron",
+      "displayName": "Gerontological Society",
+      "siteDomain": "www.geron.org",
+      "feed": "https://www.geron.org/feed/",
+      "articlePath": "(newsroom|publications|meetings)",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.7
+    },
+    {
+      "source": "healthyaging",
+      "displayName": "Healthy Aging",
+      "siteDomain": "www.healthyaging.net",
+      "feed": "https://www.healthyaging.net/feed/",
+      "articlePath": "(articles|news|resources)",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.55
+    },
+    {
+      "source": "longecity",
+      "displayName": "LongeCity",
+      "siteDomain": "www.longecity.org",
+      "feed": "https://www.longecity.org/forum/blog/rss/",
+      "articlePath": "(articles|research|blog)",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.65
+    },
+    {
+      "source": "sens",
+      "displayName": "SENS Research Foundation",
+      "siteDomain": "www.sens.org",
+      "feed": "https://www.sens.org/feed/",
+      "articlePath": "(research|news|about)",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.8
+    },
+    {
+      "source": "genome-gov",
+      "displayName": "NHGRI Aging",
+      "siteDomain": "www.genome.gov",
+      "feed": "https://www.genome.gov/feed/",
+      "articlePath": "(news|research|about)",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.75
+    },
+    {
+      "source": "npj-aging",
+      "displayName": "npj Aging",
+      "siteDomain": "www.nature.com",
+      "feed": "https://www.nature.com/npjaging.rss",
+      "articlePath": "articles",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.8
+    },
+    {
+      "source": "longevity-wiki",
+      "displayName": "Longevity Wiki",
+      "siteDomain": "www.longevitywiki.org",
+      "articlePath": "(wiki|articles)",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.55
+    },
+    {
+      "source": "human-longevity",
+      "displayName": "Human Longevity Inc",
+      "siteDomain": "www.humanlongevity.com",
+      "articlePath": "(news|science|about)",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.6
+    },
+    {
+      "source": "calico",
+      "displayName": "Calico Labs",
+      "siteDomain": "www.calicolabs.com",
+      "articlePath": "(research|news|about)",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.65
+    },
+    {
+      "source": "altos-labs",
+      "displayName": "Altos Labs",
+      "siteDomain": "www.altoslabs.com",
+      "articlePath": "(science|news|about)",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.65
+    },
+    {
+      "source": "agingsci",
+      "displayName": "Aging Sciences",
+      "siteDomain": "www.agingsci.org",
+      "articlePath": "(news|research|about)",
+      "category": "MIND_BODY",
+      "subcategory": "AGING_LONGEVITY",
+      "score": 0.55
+    },
+    {
+      "source": "nida",
+      "displayName": "NIDA",
+      "siteDomain": "nida.nih.gov",
+      "feed": "https://nida.nih.gov/feed/",
+      "articlePath": "(news-events|research-topics|publications)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.9
+    },
+    {
+      "source": "samhsa",
+      "displayName": "SAMHSA",
+      "siteDomain": "www.samhsa.gov",
+      "feed": "https://www.samhsa.gov/feed/",
+      "articlePath": "(newsroom|find-help|data)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.9
+    },
+    {
+      "source": "aa-org",
+      "displayName": "Alcoholics Anonymous",
+      "siteDomain": "www.aa.org",
+      "articlePath": "(pages|assets)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.7
+    },
+    {
+      "source": "na-org",
+      "displayName": "Narcotics Anonymous",
+      "siteDomain": "www.na.org",
+      "articlePath": "(meetingsearch|about|recovery)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.7
+    },
+    {
+      "source": "hazelden",
+      "displayName": "Hazelden Betty Ford",
+      "siteDomain": "www.hazeldenbettyford.org",
+      "feed": "https://www.hazeldenbettyford.org/articles/rss",
+      "articlePath": "(articles|treatment|about)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.8
+    },
+    {
+      "source": "attcnetwork",
+      "displayName": "ATTC Network",
+      "siteDomain": "attcnetwork.org",
+      "feed": "https://attcnetwork.org/feed/",
+      "articlePath": "(centers|products|news)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.7
+    },
+    {
+      "source": "drugpolicy",
+      "displayName": "Drug Policy Alliance",
+      "siteDomain": "drugpolicy.org",
+      "feed": "https://drugpolicy.org/feed/",
+      "articlePath": "(news|issues|resources)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.7
+    },
+    {
+      "source": "csam-asam",
+      "displayName": "CSAM-ASAM",
+      "siteDomain": "csam-asam.org",
+      "feed": "https://csam-asam.org/feed/",
+      "articlePath": "(news|education|resources)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.65
+    },
+    {
+      "source": "addictioncenter",
+      "displayName": "Addiction Center",
+      "siteDomain": "www.addictioncenter.com",
+      "feed": "https://www.addictioncenter.com/feed/",
+      "articlePath": "(community|treatment|drugs)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.7
+    },
+    {
+      "source": "smartrecovery",
+      "displayName": "SMART Recovery",
+      "siteDomain": "www.smartrecovery.org",
+      "feed": "https://www.smartrecovery.org/feed/",
+      "articlePath": "(news|resources|about)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.7
+    },
+    {
+      "source": "thefix",
+      "displayName": "The Fix",
+      "siteDomain": "www.thefix.com",
+      "feed": "https://www.thefix.com/feed/",
+      "articlePath": "([a-z0-9-]+-)+",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.65
+    },
+    {
+      "source": "recoveryanswers",
+      "displayName": "Recovery Answers",
+      "siteDomain": "www.recoveryanswers.org",
+      "feed": "https://www.recoveryanswers.org/feed/",
+      "articlePath": "(research|resources|about)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.7
+    },
+    {
+      "source": "facesandvoices",
+      "displayName": "Faces & Voices of Recovery",
+      "siteDomain": "facesandvoicesofrecovery.org",
+      "feed": "https://facesandvoicesofrecovery.org/feed/",
+      "articlePath": "(blog|news|resources)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.65
+    },
+    {
+      "source": "emcdda",
+      "displayName": "EMCDDA",
+      "siteDomain": "www.emcdda.europa.eu",
+      "feed": "https://www.emcdda.europa.eu/rss.xml",
+      "articlePath": "(news|publications|topics)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.75
+    },
+    {
+      "source": "who-drugs",
+      "displayName": "WHO Drugs",
+      "siteDomain": "www.who.int",
+      "feed": "https://www.who.int/feeds/entity/health-topics/drugs/en/rss.xml",
+      "articlePath": "(health-topics|news-room)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.8
+    },
+    {
+      "source": "unodc",
+      "displayName": "UNODC",
+      "siteDomain": "www.unodc.org",
+      "feed": "https://www.unodc.org/unodc/en/press/rss.xml",
+      "articlePath": "(unodc|documents|news)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.75
+    },
+    {
+      "source": "cadca",
+      "displayName": "CADCA",
+      "siteDomain": "www.cadca.org",
+      "feed": "https://www.cadca.org/feed/",
+      "articlePath": "(news|resources|about)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.65
+    },
+    {
+      "source": "recoverystories",
+      "displayName": "Recovery Stories",
+      "siteDomain": "www.recoverystories.net",
+      "articlePath": "(stories|blog|about)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.5
+    },
+    {
+      "source": "addictionary",
+      "displayName": "Addictionary",
+      "siteDomain": "www.addictionary.org",
+      "articlePath": "(terms|resources|about)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.5
+    },
+    {
+      "source": "drugabuse",
+      "displayName": "DrugAbuse.gov",
+      "siteDomain": "www.drugabuse.gov",
+      "feed": "https://www.drugabuse.gov/feed/",
+      "articlePath": "(news-events|research-topics|publications)",
+      "category": "MIND_BODY",
+      "subcategory": "ADDICTION_RECOVERY",
+      "score": 0.85
+    },
+    {
+      "source": "nsca",
+      "displayName": "NSCA",
+      "siteDomain": "www.nsca.com",
+      "feed": "https://www.nsca.com/feed/",
+      "articlePath": "(articles|education|research)",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.8
+    },
+    {
+      "source": "acsm",
+      "displayName": "ACSM",
+      "siteDomain": "www.acsm.org",
+      "feed": "https://www.acsm.org/feed/",
+      "articlePath": "(blog|news|resources)",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.85
+    },
+    {
+      "source": "acefitness",
+      "displayName": "ACE Fitness",
+      "siteDomain": "www.acefitness.org",
+      "feed": "https://www.acefitness.org/education-and-resources/professional/rss/",
+      "articlePath": "(education-and-resources|blog|about)",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.75
+    },
+    {
+      "source": "exss-unc",
+      "displayName": "UNC EXSS",
+      "siteDomain": "exss.unc.edu",
+      "articlePath": "(news|research|about)",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.6
+    },
+    {
+      "source": "humankinetics",
+      "displayName": "Human Kinetics",
+      "siteDomain": "www.humankinetics.com",
+      "articlePath": "(pages|news|blog)",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.65
+    },
+    {
+      "source": "strongerbyscience",
+      "displayName": "Stronger by Science",
+      "siteDomain": "www.strongerbyscience.com",
+      "feed": "https://www.strongerbyscience.com/feed/",
+      "articlePath": "(articles|research-spotlight|guides)",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.8
+    },
+    {
+      "source": "barbellmedicine",
+      "displayName": "Barbell Medicine",
+      "siteDomain": "www.barbellmedicine.com",
+      "feed": "https://www.barbellmedicine.com/blog/feed/",
+      "articlePath": "blog",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.75
+    },
+    {
+      "source": "scienceforsport",
+      "displayName": "Science for Sport",
+      "siteDomain": "www.scienceforsport.com",
+      "feed": "https://www.scienceforsport.com/feed/",
+      "articlePath": "(articles|podcast|resources)",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.75
+    },
+    {
+      "source": "simplifaster",
+      "displayName": "SimpliFaster",
+      "siteDomain": "simplifaster.com",
+      "feed": "https://simplifaster.com/feed/",
+      "articlePath": "(articles|blog|categories)",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.7
+    },
+    {
+      "source": "sportsscientists",
+      "displayName": "Sports Scientists",
+      "siteDomain": "www.sportsscientists.com",
+      "feed": "https://www.sportsscientists.com/feeds/posts/default",
+      "articlePath": "\\d{4}",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.75
+    },
+    {
+      "source": "gssiweb",
+      "displayName": "GSSI",
+      "siteDomain": "www.gssiweb.org",
+      "feed": "https://www.gssiweb.org/rss.xml",
+      "articlePath": "(sports-science-exchange|articles|research)",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.8
+    },
+    {
+      "source": "runnersworld",
+      "displayName": "Runner's World",
+      "siteDomain": "www.runnersworld.com",
+      "feed": "https://www.runnersworld.com/feed/",
+      "articlePath": "(training|health-injuries|nutrition-weight-loss)",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.7
+    },
+    {
+      "source": "velonews",
+      "displayName": "VeloNews",
+      "siteDomain": "www.velonews.com",
+      "feed": "https://www.velonews.com/feed/",
+      "articlePath": "(training|gear|news)",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.65
+    },
+    {
+      "source": "trainingpeaks",
+      "displayName": "TrainingPeaks",
+      "siteDomain": "www.trainingpeaks.com",
+      "feed": "https://www.trainingpeaks.com/blog/feed/",
+      "articlePath": "blog",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.65
+    },
+    {
+      "source": "hmmrmedia",
+      "displayName": "HMMR Media",
+      "siteDomain": "www.hmmrmedia.com",
+      "feed": "https://www.hmmrmedia.com/feed/",
+      "articlePath": "\\d{4}",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.6
+    },
+    {
+      "source": "rp",
+      "displayName": "Renaissance Periodization",
+      "siteDomain": "www.renaissanceperiodization.com",
+      "feed": "https://www.renaissanceperiodization.com/feed/",
+      "articlePath": "(blog|guides|about)",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.7
+    },
+    {
+      "source": "barbell-physio",
+      "displayName": "The Barbell Physio",
+      "siteDomain": "www.thebarbellphysio.com",
+      "feed": "https://www.thebarbellphysio.com/feed/",
+      "articlePath": "(articles|blog|about)",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.65
+    },
+    {
+      "source": "schoenfeld",
+      "displayName": "Brad Schoenfeld",
+      "siteDomain": "www.lookgreatnaked.com",
+      "feed": "https://www.lookgreatnaked.com/blog/feed/",
+      "articlePath": "blog",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.75
+    },
+    {
+      "source": "sprinting-air",
+      "displayName": "Sprinting On Air",
+      "siteDomain": "www.sprintingonair.com",
+      "articlePath": "(articles|blog|about)",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.5
+    },
+    {
+      "source": "fabio-pittaluga",
+      "displayName": "Fabio Pittaluga",
+      "siteDomain": "www.fabiopittaluga.com",
+      "articlePath": "(blog|about|publications)",
+      "category": "MIND_BODY",
+      "subcategory": "HUMAN_PERFORMANCE",
+      "score": 0.5
+    }
+  ]
+}

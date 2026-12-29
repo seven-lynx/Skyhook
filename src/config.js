@@ -37,6 +37,8 @@ const DEFAULTS = {
   dataDir: ".skyhook",
   seedersDir: "seeders",
   categoriesFile: "config/categories.json",
+  // The data-driven seeder definitions: one row per source, run by `seeders/seed-table.js`.
+  seederSourcesFile: "config/seeder-sources.json",
   manifestFile: ".skyhook/seeders-manifest.json",
   descriptionsFile: ".skyhook/seeders-descriptions.json",
   stateDb: ".skyhook/seeder-state.db",

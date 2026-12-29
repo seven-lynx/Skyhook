@@ -45,7 +45,6 @@ const configFile = join(tmp, "skyhook.config.json");
 writeFileSync(configFile, JSON.stringify({
   dataDir: stateDir,
   seedersDir,
-
   seederSourcesFile: noTable,
   manifestFile: join(stateDir, "seeders-manifest.json"),
   descriptionsFile: join(stateDir, "seeders-descriptions.json"),
@@ -277,7 +276,6 @@ test("api: an open bind without a token is refused, and a loopback one is not", 
   const fixture = {
     dataDir: stateDir,
     seedersDir,
-
     seederSourcesFile: noTable,
     manifestFile: join(stateDir, "seeders-manifest.json"),
     descriptionsFile: join(stateDir, "seeders-descriptions.json"),
@@ -334,7 +332,6 @@ setTimeout(() => {}, 6000);
   writeFileSync(configFile, JSON.stringify({
     dataDir: stateDir,
     seedersDir,
-
     seederSourcesFile: noTable,
     manifestFile: join(stateDir, "seeders-manifest.json"),
     descriptionsFile: join(stateDir, "seeders-descriptions.json"),

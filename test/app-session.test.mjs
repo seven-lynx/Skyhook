@@ -38,7 +38,6 @@ mkdirSync(dataDir, { recursive: true });
 writeFileSync(join(tmp, "skyhook.config.json"), JSON.stringify({
   dataDir,
   seedersDir,
-
   seederSourcesFile: noTable,
   manifestFile: join(dataDir, "seeders-manifest.json"),
   descriptionsFile: join(dataDir, "seeders-descriptions.json"),

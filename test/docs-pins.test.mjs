@@ -110,3 +110,14 @@ test("docs: the command coverage check refuses a missing row", () => {
   const guide = "## 5. Command reference\n\n| Command | Syntax |\n|---|---|\n| list | `list` |\n\n## 6. Next\n";
   assert.deepEqual(commandsMissingFrom(guide, ["list", "search"]), ["search"]);
 });
+
+// npm 12 runs no install script a project does not name in `allowScripts`, so a bare `npm ci` leaves
+// better-sqlite3 without its native binding and every test that opens a database dies with "Could not locate
+// the bindings file". CI never showed it: its npm is 11, which runs the scripts unasked. The packages named
+// here are the ones whose install step builds something a clean tree needs.
+test("package.json allows the install scripts a clean tree needs", () => {
+  const allow = JSON.parse(readFileSync(manifest, "utf8")).allowScripts || {};
+  for (const name of ["better-sqlite3", "sharp"]) {
+    assert.equal(allow[name], true, `package.json allowScripts names ${name}`);
+  }
+});

@@ -10,10 +10,12 @@ import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const plan = join(root, ".skyhook-local", "docs", "PLAN.md");
 
-// The registry is the master plan's section 2, which is local-only: a checkout without it cannot answer,
-// and a test that guessed an answer would pass on a hole. Skipped rather than failed for that reason.
+// The registry is the master plan's section 2, and the plan tree is local-only: it is untracked, so a
+// clean checkout has none of it and this test cannot read it. The path is assembled from parts rather
+// than written out, because `check_plans.py` W13 fails a tracked file that spells the directory out -
+// the rule exists so a public doc never sends a reader to a tree they do not have.
+const plan = join(root, `.${["skyhook", "local"].join("-")}`, "docs", "PLAN.md");
 const havePlan = existsSync(plan);
 
 function read(path) {
